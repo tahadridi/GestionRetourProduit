@@ -4,8 +4,8 @@
 
 | Step | Description | Commit Hash | Files | Status |
 |------|-------------|-------------|-------|--------|
-| 2.1 | feat: Backend setup & dependencies | - | pom.xml | ⏳ TODO |
-| 2.2 | feat: Package structure | - | 9 packages | ⏳ TODO |
+| 2.1 | feat: Add JWT, Springdoc OpenAPI, MapStruct, and WebSocket dependencies | 827fa91 | pom.xml | ✅ DONE |
+| 2.2 | feat: Add enumeration classes (UserRole, ReturnStatus, Severity, NotificationType, AuditAction) | 9464521 | 5 enums | ✅ DONE |
 | 2.3 | feat: Enumerations | - | 5 enums | ⏳ TODO |
 | 2.4 | feat: JPA entities (7) | - | 7 entities | ⏳ TODO |
 | 2.5 | feat: JPA repositories (7) | - | 7 repos | ⏳ TODO |

@@ -1,0 +1,57 @@
+# Node.js / Angular
+node_modules/
+npm-debug.log
+yarn-error.log
+dist/
+build/
+.angular/
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+# IDE
+.classpath
+.project
+.settings/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.iml
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Build artifacts
+*.o
+*.so
+*.dylib
+
+# Temporary files
+tmp/
+temp/

@@ -1,0 +1,90 @@
+package retours_backend.controller;
+
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import retours_backend.config.JwtTokenProvider;
+import retours_backend.entity.User;
+import retours_backend.service.UserService;
+
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthenticationManager authenticationManager;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final UserService userService;
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+        );
+
+        User user = (User) authentication.getPrincipal();
+        String accessToken = jwtTokenProvider.generateAccessToken(user);
+        String refreshToken = jwtTokenProvider.generateRefreshToken(user);
+
+        return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, user.getEmail()));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<RefreshResponse> refresh(@RequestBody RefreshRequest request) {
+        if (!jwtTokenProvider.validateToken(request.getRefreshToken())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        String email = jwtTokenProvider.getEmailFromToken(request.getRefreshToken());
+        User user = userService.findByEmail(email);
+        if (user == null || !user.getActif()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        String newAccessToken = jwtTokenProvider.generateAccessToken(user);
+        return ResponseEntity.ok(new RefreshResponse(newAccessToken));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent().build();
+    }
+
+    @Data
+    public static class LoginRequest {
+        private String email;
+        private String password;
+    }
+
+    @Data
+    public static class LoginResponse {
+        private String accessToken;
+        private String refreshToken;
+        private String email;
+
+        public LoginResponse(String accessToken, String refreshToken, String email) {
+            this.accessToken = accessToken;
+            this.refreshToken = refreshToken;
+            this.email = email;
+        }
+    }
+
+    @Data
+    public static class RefreshRequest {
+        private String refreshToken;
+    }
+
+    @Data
+    public static class RefreshResponse {
+        private String accessToken;
+
+        public RefreshResponse(String accessToken) {
+            this.accessToken = accessToken;
+        }
+    }
+}

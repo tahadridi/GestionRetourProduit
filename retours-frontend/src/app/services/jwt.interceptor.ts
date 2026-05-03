@@ -10,8 +10,12 @@ export class JwtInterceptor implements HttpInterceptor {
 
   intercept(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
     const token = this.authService.getAccessToken();
+    console.log('JwtInterceptor - Token:', token ? 'Present' : 'Missing');
+    console.log('JwtInterceptor - URL:', request.url);
+    console.log('JwtInterceptor - Is Auth Endpoint:', this.isAuthEndpoint(request.url));
 
     if (token && !this.isAuthEndpoint(request.url)) {
+      console.log('JwtInterceptor - Adding Bearer token to request');
       request = request.clone({
         setHeaders: {
           Authorization: `Bearer ${token}`
@@ -22,6 +26,7 @@ export class JwtInterceptor implements HttpInterceptor {
     return next.handle(request).pipe(
       catchError(error => {
         if (error instanceof HttpErrorResponse && error.status === 401) {
+          console.log('JwtInterceptor - 401 Error, attempting refresh');
           return this.handle401Error(request, next);
         }
         return throwError(() => error);

@@ -7,7 +7,7 @@ import { Notification } from '../models';
   providedIn: 'root'
 })
 export class NotificationService {
-  private apiUrl = '/api/notifications';
+  private apiUrl = 'http://localhost:8080/api/notifications';
   private notificationsSubject = new BehaviorSubject<Notification[]>([]);
   public notifications$ = this.notificationsSubject.asObservable();
 
@@ -31,7 +31,7 @@ export class NotificationService {
   }
 
   getUnreadCount(userId: number): Observable<number> {
-    return this.http.get<number>(`${this.apiUrl}/user/${userId}/unread/count`);
+    return this.http.get<number>(`${this.apiUrl}/user/${userId}/unread-count`);
   }
 
   getById(id: number): Observable<Notification> {
@@ -51,15 +51,26 @@ export class NotificationService {
   }
 
   loadUnreadCount(userId: number): void {
-    this.getUnreadCount(userId).subscribe(count => {
-      this.unreadCountSubject.next(count);
+    this.getUnreadCount(userId).subscribe({
+      next: (count) => {
+        this.unreadCountSubject.next(count);
+      },
+      error: (err) => {
+        console.error('Failed to load unread count:', err);
+        this.unreadCountSubject.next(0);
+      }
     });
   }
 
   updateNotificationsCache(userId: number): void {
-    this.getUnread(userId, 0, 100).subscribe(response => {
-      this.notificationsSubject.next(response.content || response);
-      this.loadUnreadCount(userId);
+    this.getUnread(userId, 0, 100).subscribe({
+      next: (response) => {
+        this.notificationsSubject.next(response.content || response);
+        this.loadUnreadCount(userId);
+      },
+      error: (err) => {
+        console.error('Failed to update notifications:', err);
+      }
     });
   }
 }

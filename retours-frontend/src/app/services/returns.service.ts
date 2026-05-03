@@ -7,7 +7,7 @@ import { ProductReturn } from '../models';
   providedIn: 'root'
 })
 export class ReturnsService {
-  private apiUrl = '/api/returns';
+  private apiUrl = 'http://localhost:8080/api/returns';
 
   constructor(private http: HttpClient) {}
 

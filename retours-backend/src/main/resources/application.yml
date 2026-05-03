@@ -16,6 +16,10 @@ spring:
     show-sql: false
     database: postgresql
     database-platform: org.hibernate.dialect.PostgreSQLDialect
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: never
   servlet:
     multipart:
       max-file-size: 10MB
@@ -23,18 +27,22 @@ spring:
 
 server:
   port: 8080
-  servlet:
-    context-path: /api
 
 jwt:
-  secret: "your-secret-key-here-min-32-characters-for-hmacsha512-security"
+  secret: "aB3cD4eF5gH6iJ7kL8mN9oP0qR1sT2uV3wX4yZ5aB6cD7eF8gH9iJ0kL1mN2oP3qR4s7tU8v"
   expiration: 86400000
   refresh-expiration: 604800000
+
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+  api-key: ${CLOUDINARY_API_KEY:}
+  api-secret: ${CLOUDINARY_API_SECRET:}
 
 logging:
   level:
     root: INFO
     retours_backend: DEBUG
+    org.springframework.security: DEBUG
     org.hibernate.SQL: DEBUG
     org.hibernate.type.descriptor.sql.BasicBinder: TRACE
   pattern:

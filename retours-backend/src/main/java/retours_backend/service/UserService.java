@@ -31,6 +31,10 @@ public class UserService implements UserDetailsService {
         return userRepository.save(user);
     }
 
+    public User createUser(String email, String nom, String password) {
+        return createUser(nom, email, password, UserRole.CLIENT);
+    }
+
     public User findById(Long id) {
         return userRepository.findById(id).orElse(null);
     }

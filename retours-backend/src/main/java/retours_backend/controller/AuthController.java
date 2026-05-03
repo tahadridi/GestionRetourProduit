@@ -34,6 +34,23 @@ public class AuthController {
         return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, user.getEmail()));
     }
 
+    @PostMapping("/signup")
+    public ResponseEntity<LoginResponse> signup(@RequestBody SignupRequest request) {
+        // Check if user already exists
+        if (userService.findByEmail(request.getEmail()) != null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        }
+
+        // Create new user
+        User user = userService.createUser(request.getEmail(), request.getNom(), request.getPassword());
+        
+        // Generate tokens
+        String accessToken = jwtTokenProvider.generateAccessToken(user);
+        String refreshToken = jwtTokenProvider.generateRefreshToken(user);
+
+        return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, user.getEmail()));
+    }
+
     @PostMapping("/refresh")
     public ResponseEntity<RefreshResponse> refresh(@RequestBody RefreshRequest request) {
         if (!jwtTokenProvider.validateToken(request.getRefreshToken())) {
@@ -58,6 +75,13 @@ public class AuthController {
     @Data
     public static class LoginRequest {
         private String email;
+        private String password;
+    }
+
+    @Data
+    public static class SignupRequest {
+        private String email;
+        private String nom;
         private String password;
     }
 

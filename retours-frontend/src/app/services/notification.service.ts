@@ -56,7 +56,7 @@ export class NotificationService {
         this.unreadCountSubject.next(count);
       },
       error: (err) => {
-        console.error('Failed to load unread count:', err);
+        // Silently fail - notification endpoint might not be accessible for this user role
         this.unreadCountSubject.next(0);
       }
     });

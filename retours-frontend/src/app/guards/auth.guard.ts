@@ -24,10 +24,27 @@ export class AuthGuard implements CanActivate {
       if (currentUser && route.data['roles'].includes(currentUser.role)) {
         return true;
       }
-      this.router.navigate(['/dashboard']);
+      // Redirect to appropriate dashboard based on user role
+      this.redirectToRoleDashboard(currentUser?.role);
       return false;
     }
 
     return true;
+  }
+
+  private redirectToRoleDashboard(role?: string): void {
+    switch (role) {
+      case 'ADMIN':
+        this.router.navigate(['/admin']);
+        break;
+      case 'EMPLOYE_QUALITE':
+        this.router.navigate(['/returns']);
+        break;
+      case 'CLIENT':
+        this.router.navigate(['/dashboard']);
+        break;
+      default:
+        this.router.navigate(['/login']);
+    }
   }
 }

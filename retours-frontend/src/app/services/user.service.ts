@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { tap } from 'rxjs/operators';
 import { User } from '../models';
 
 @Injectable({
@@ -12,7 +13,8 @@ export class UserService {
   constructor(private http: HttpClient) {}
 
   getAll(): Observable<User[]> {
-    return this.http.get<User[]>(`${this.apiUrl}/all`);
+    console.log('📡 UserService: Calling GET', this.apiUrl);
+    return this.http.get<User[]>(this.apiUrl);
   }
 
   getById(id: number): Observable<User> {
@@ -28,7 +30,7 @@ export class UserService {
   }
 
   create(user: User): Observable<User> {
-    return this.http.post<User>(`${this.apiUrl}/create`, user);
+    return this.http.post<User>(this.apiUrl, user);
   }
 
   update(id: number, user: User): Observable<User> {

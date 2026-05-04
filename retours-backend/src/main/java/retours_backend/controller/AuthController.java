@@ -10,6 +10,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import retours_backend.config.JwtTokenProvider;
 import retours_backend.entity.User;
+import retours_backend.enumeration.UserRole;
 import retours_backend.service.UserService;
 
 @RestController
@@ -41,8 +42,9 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
 
-        // Create new user
-        User user = userService.createUser(request.getEmail(), request.getNom(), request.getPassword());
+        // Create new user with specified role (or default to CLIENT if not provided)
+        UserRole role = request.getRole() != null ? request.getRole() : UserRole.CLIENT;
+        User user = userService.createUser(request.getNom(), request.getEmail(), request.getPassword(), role);
         
         // Generate tokens
         String accessToken = jwtTokenProvider.generateAccessToken(user);
@@ -83,6 +85,7 @@ public class AuthController {
         private String email;
         private String nom;
         private String password;
+        private UserRole role;
     }
 
     @Data

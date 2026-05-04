@@ -5,6 +5,7 @@ export interface User {
   role: 'ADMIN' | 'EMPLOYE_QUALITE' | 'CLIENT';
   actif: boolean;
   dateCreation: string;
+  dateModification?: string;
 }
 
 export interface LoginRequest {

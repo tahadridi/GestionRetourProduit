@@ -12,6 +12,9 @@ import retours_backend.entity.ProductReturn;
 import retours_backend.enumeration.ReturnStatus;
 import retours_backend.service.ProductReturnService;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 @RestController
 @RequestMapping("/api/returns")
 @RequiredArgsConstructor
@@ -23,6 +26,12 @@ public class ProductReturnController {
     public ResponseEntity<ProductReturnDTO> createReturn(@RequestBody ProductReturn productReturn) {
         ProductReturn created = productReturnService.createReturn(productReturn);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(created));
+    }
+
+    @GetMapping
+    public ResponseEntity<List<ProductReturnDTO>> getAllReturns() {
+        List<ProductReturnDTO> returns = productReturnService.findAll().stream().map(this::toDTO).collect(Collectors.toList());
+        return ResponseEntity.ok(returns);
     }
 
     @GetMapping("/{id}")

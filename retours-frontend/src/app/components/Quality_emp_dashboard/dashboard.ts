@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -850,7 +850,7 @@ export class ReturnsListComponent implements OnInit {
 
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
 
-  stats = { returns: 12, orders: 5 };
+  stats = { returns: 0, orders: 0 };
 
   constructor(
     private authService: AuthService,
@@ -858,12 +858,24 @@ export class ReturnsListComponent implements OnInit {
     private userService: UserService,
     private uploadService: UploadService,
     private returnsService: ReturnsService,
-    private saleOrderService: SaleOrderService
+    private saleOrderService: SaleOrderService,
+    private cdr: ChangeDetectorRef
   ) {}
 
   ngOnInit(): void {
     this.currentUser = this.authService.getCurrentUser();
     this.syncDefaultClient();
+    this.loadStats();
+  }
+
+  loadStats(): void {
+    this.returnsService.getAll().subscribe({
+      next: (returns) => {
+        this.stats.returns = returns.length;
+        this.cdr.detectChanges();
+      },
+      error: () => { this.stats.returns = 0; }
+    });
   }
 
   syncDefaultClient(): void {

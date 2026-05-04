@@ -58,6 +58,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/reviews/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/reviews").authenticated()
+                        .requestMatchers("/api/returns/**").permitAll()
+                        .requestMatchers("/api/returns").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/uploads/files/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/uploads").authenticated()
                         .requestMatchers("/test/**").permitAll()
                         .requestMatchers("/health/**").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()

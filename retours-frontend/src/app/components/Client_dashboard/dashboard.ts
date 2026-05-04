@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -10,6 +10,8 @@ import { ProductApiService, ProductDTO } from '../../services/product-api.servic
 import { UploadService } from '../../services/upload.service';
 import { ReturnsService } from '../../services/returns.service';
 import { SaleOrderService } from '../../services/sale-order.service';
+import { PurchaseService, Purchase } from '../../services/purchase.service';
+import { ReviewService, ProductReview } from '../../services/review.service';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface UserProduct {
@@ -33,8 +35,8 @@ interface RetourProduit {
   history?: { date: string; action: string }[];
 }
 
-type ActiveView = 'home' | 'mes-produits' | 'mes-retours' | 'detail-retour';
-type ActiveModal = null | 'acquérir' | 'créer-retour';
+type ActiveView = 'home' | 'mes-produits' | 'mes-retours' | 'detail-retour' | 'catalog';
+type ActiveModal = null | 'créer-retour';
 
 @Component({
   selector: 'app-dashboard',
@@ -110,13 +112,13 @@ type ActiveModal = null | 'acquérir' | 'créer-retour';
       </div>
 
       <div class="action-grid">
-        <button class="action-card accent" (click)="openModal('acquérir')">
+        <button class="action-card accent" (click)="showCatalog()">
           <div class="action-icon">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
           </div>
           <div class="action-text">
             <strong>Acquérir un produit</strong>
-            <span>Enregistrez un produit sous votre compte</span>
+            <span>Parcourez le catalogue et achetez des produits</span>
           </div>
           <svg class="action-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
@@ -179,7 +181,7 @@ type ActiveModal = null | 'acquérir' | 'créer-retour';
           <h1>Mes produits</h1>
           <p class="page-sub">{{ userProducts.length }} produit(s) enregistré(s) sous votre compte</p>
         </div>
-        <button class="btn-primary" (click)="openModal('acquérir')">
+        <button class="btn-primary" (click)="showCatalog()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           Acquérir un produit
         </button>
@@ -188,7 +190,7 @@ type ActiveModal = null | 'acquérir' | 'créer-retour';
       <div *ngIf="userProducts.length === 0" class="empty-state">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
         <p>Aucun produit enregistré</p>
-        <button class="btn-primary" (click)="openModal('acquérir')">Acquérir mon premier produit</button>
+        <button class="btn-primary" (click)="showCatalog()">Acquérir mon premier produit</button>
       </div>
 
       <div class="product-grid" *ngIf="userProducts.length > 0">
@@ -322,60 +324,84 @@ type ActiveModal = null | 'acquérir' | 'créer-retour';
       </div>
     </div>
 
+    <!-- ═══ CATALOG VIEW ═════════════════════════════════════════════ -->
+    <div *ngIf="view === 'catalog'" class="page-catalog">
+      <header class="page-header">
+        <button class="back-btn" (click)="view = 'home'">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          Retour au tableau de bord
+        </button>
+      </header>
+
+      <div class="catalog-header">
+        <h2>Catalogue de produits</h2>
+        <p>Parcourez et achetez nos produits</p>
+      </div>
+
+      <!-- Loading Spinner -->
+      <div *ngIf="loadingCatalog" class="loading-container">
+        <div class="spinner"></div>
+        <p>Chargement des produits...</p>
+      </div>
+
+      <!-- Products Grid -->
+      <div *ngIf="!loadingCatalog" class="catalog-products-grid">
+        <div *ngFor="let product of catalogProducts" class="catalog-product-card">
+          <!-- Badge -->
+          <div class="catalog-badge-container">
+            <span *ngIf="(product.stockActuel || 0) <= 5 && (product.stockActuel || 0) > 0" class="catalog-badge sale">-20%</span>
+            <span *ngIf="(product.stockActuel || 0) === 0" class="catalog-badge out">Épuisé</span>
+          </div>
+
+          <!-- Product Image -->
+          <div class="catalog-product-image" [style.background]="product.imageUrl ? 'url(' + product.imageUrl + ') center/cover' : '#E5E7EB'">
+            <!-- No character shown -->
+          </div>
+          
+          <!-- Product Info -->
+          <div class="catalog-product-info">
+            <!-- Price -->
+            <div class="catalog-price-row">
+              <span class="catalog-price">{{ (product.prix || 0) | number:'1.2-2' }} TND</span>
+              <span class="catalog-old-price" *ngIf="(product.stockActuel || 0) <= 5 && (product.stockActuel || 0) > 0">
+                {{ ((product.prix || 0) * 1.2) | number:'1.2-2' }} TND
+              </span>
+            </div>
+
+            <!-- Product Name -->
+            <h3 class="catalog-product-name">{{ product.nom }}</h3>
+
+            <!-- Rating -->
+            <div class="catalog-rating">
+              <span class="catalog-stars">{{ getStars(product.id || 0) }}</span>
+              <span class="catalog-review-count">({{ getReviewCount(product.id || 0) }})</span>
+            </div>
+
+            <!-- Description -->
+            <p class="catalog-product-description">{{ product.description || 'Aucune description' }}</p>
+
+            <!-- Stock Badge -->
+            <div class="catalog-stock" [class.low]="(product.stockActuel || 0) < 10">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>
+              {{ product.stockActuel || 0 }} unités
+            </div>
+
+            <!-- Buy Button -->
+            <button class="catalog-btn-buy" (click)="buyFromCatalog(product)" [disabled]="(product.stockActuel || 0) === 0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+              {{ (product.stockActuel || 0) > 0 ? 'Acheter maintenant' : 'Indisponible' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="!loadingCatalog && catalogProducts.length === 0" class="empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>
+        <p>Aucun produit disponible</p>
+      </div>
+    </div>
+
   </main>
-</div>
-
-<!-- ══════════════════════════════════════════════════════════════════════
-     MODAL : Acquérir un produit
-═══════════════════════════════════════════════════════════════════════ -->
-<div *ngIf="activeModal === 'acquérir'" class="overlay" (click)="closeModal()">
-  <div class="modal" (click)="$event.stopPropagation()">
-    <div class="modal-head">
-      <div class="modal-title">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-        Acquérir un produit
-      </div>
-      <button class="modal-close" (click)="closeModal()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-
-    <div class="modal-body">
-      <div class="field">
-        <label>Code produit <span class="req">*</span></label>
-        <div class="input-wrap">
-          <svg class="input-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
-          <input [(ngModel)]="acquireCode" placeholder="Ex: PR-1001" (blur)="lookupAcquireProduct()" />
-          <button class="inline-btn" (click)="lookupAcquireProduct()">Vérifier</button>
-        </div>
-        <div *ngIf="acquireFound" class="chip success">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-          {{ acquireFound.nom }} — {{ acquireFound.code }}
-        </div>
-        <div *ngIf="acquireError" class="chip error">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          {{ acquireError }}
-        </div>
-      </div>
-
-      <div class="field">
-        <label>Numéro de série <span class="opt">(optionnel)</span></label>
-        <div class="input-wrap">
-          <svg class="input-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-          <input [(ngModel)]="acquireSerial" placeholder="Ex: SN-20240312-001" />
-        </div>
-      </div>
-    </div>
-
-    <div class="modal-foot">
-      <button class="btn-ghost" (click)="closeModal()">Annuler</button>
-      <button class="btn-primary" (click)="submitAcquire()" [disabled]="acquireLoading || !acquireFound">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-        {{ acquireLoading ? 'Enregistrement…' : 'Enregistrer le produit' }}
-      </button>
-    </div>
-    <div *ngIf="acquireMsg" class="modal-msg" [class.modal-msg-ok]="acquireMsg.startsWith('✅')">{{ acquireMsg }}</div>
-  </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════════
@@ -402,7 +428,7 @@ type ActiveModal = null | 'acquérir' | 'créer-retour';
         </select>
         <div *ngIf="userProducts.length === 0" class="chip warn">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          Vous n'avez aucun produit enregistré. <button class="inline-link" (click)="openModal('acquérir')">Acquérir un produit</button>
+          Vous n'avez aucun produit enregistré. <button class="inline-link" (click)="showCatalog()">Voir le catalogue</button>
         </div>
       </div>
 
@@ -1086,6 +1112,200 @@ type ActiveModal = null | 'acquérir' | 'créer-retour';
       padding: 0;
       text-decoration: underline;
     }
+    
+    /* ── Catalog Styles ─────────────────────────────────────────────── */
+    .page-catalog {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    
+    .catalog-header {
+      margin-bottom: 2rem;
+    }
+    
+    .catalog-header h2 {
+      font-size: 24px;
+      font-weight: 700;
+      color: #111;
+      margin: 0 0 8px;
+    }
+    
+    .catalog-header p {
+      font-size: 14px;
+      color: #777;
+      margin: 0;
+    }
+    
+    .loading-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4rem;
+    }
+    
+    .catalog-products-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 2rem;
+    }
+    
+    .catalog-product-card {
+      background: white;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #EBEBEB;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+      position: relative;
+    }
+    
+    .catalog-product-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    }
+    
+    .catalog-badge-container {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 10;
+    }
+    
+    .catalog-badge {
+      display: inline-block;
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .catalog-badge.sale {
+      background: #ef4444;
+      color: white;
+    }
+    
+    .catalog-badge.out {
+      background: #6b7280;
+      color: white;
+    }
+    
+    .catalog-product-image {
+      width: 100%;
+      height: 280px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .catalog-product-info {
+      padding: 1.5rem;
+    }
+    
+    .catalog-price-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+    
+    .catalog-price {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+    
+    .catalog-old-price {
+      font-size: 1.1rem;
+      color: #9ca3af;
+      text-decoration: line-through;
+    }
+    
+    .catalog-product-name {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #1a1a1a;
+      margin: 0 0 0.5rem 0;
+      line-height: 1.4;
+    }
+    
+    .catalog-rating {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    
+    .catalog-stars {
+      color: #fbbf24;
+      font-size: 0.9rem;
+      letter-spacing: 2px;
+    }
+    
+    .catalog-review-count {
+      font-size: 0.85rem;
+      color: #6b7280;
+    }
+    
+    .catalog-product-description {
+      color: #6b7280;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      margin-bottom: 1rem;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    
+    .catalog-stock {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #F0FDF4;
+      color: #16A34A;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 1rem;
+    }
+    
+    .catalog-stock.low {
+      background: #FEF2F2;
+      color: #DC2626;
+    }
+    
+    .catalog-btn-buy {
+      width: 100%;
+      padding: 0.85rem;
+      background: #111;
+      color: white;
+      border: 2px solid #111;
+      border-radius: 50px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    
+    .catalog-btn-buy:hover:not(:disabled) {
+      background: white;
+      color: #111;
+    }
+    
+    .catalog-btn-buy:disabled {
+      background: #e5e7eb;
+      border-color: #e5e7eb;
+      color: #9ca3af;
+      cursor: not-allowed;
+    }
 
     /* ── Responsive ─────────────────────────────────────────────────── */
     @media (max-width: 768px) {
@@ -1108,19 +1328,19 @@ export class DashboardComponent implements OnInit {
 
   // ── User's products ──────────────────────────────────────────────────
   userProducts: UserProduct[] = [];
+  purchases: Purchase[] = [];
 
   // ── Returns ──────────────────────────────────────────────────────────
   retours: RetourProduit[] = [];
   retourFilter: string = 'TOUS';
   selectedRetour: RetourProduit | null = null;
 
-  // ── Acquire modal state ───────────────────────────────────────────────
-  acquireCode = '';
-  acquireSerial = '';
-  acquireFound: ProductDTO | null = null;
-  acquireError = '';
-  acquireLoading = false;
-  acquireMsg = '';
+  // ── Catalog ──────────────────────────────────────────────────────────
+  catalogProducts: ProductDTO[] = [];
+  loadingCatalog = false;
+  productReviews: Map<number, ProductReview[]> = new Map();
+
+  // ── Acquire modal state (removed) ────────────────────────────────────
 
   // ── Return modal state ────────────────────────────────────────────────
   returnProductId: number | string = '';
@@ -1135,12 +1355,15 @@ export class DashboardComponent implements OnInit {
     private userService: UserService,
     private uploadService: UploadService,
     private returnsService: ReturnsService,
-    private saleOrderService: SaleOrderService
+    private saleOrderService: SaleOrderService,
+    private purchaseService: PurchaseService,
+    private reviewService: ReviewService,
+    private cdr: ChangeDetectorRef
   ) {}
 
   ngOnInit(): void {
     this.currentUser = this.authService.getCurrentUser();
-    this.loadUserProducts();
+    this.loadUserPurchases();
     this.loadRetours();
   }
 
@@ -1189,44 +1412,189 @@ export class DashboardComponent implements OnInit {
   }
 
   // ── Data loading ──────────────────────────────────────────────────────
-  loadUserProducts(): void {
-    // Replace with real service call, e.g.:
-    // this.userProductService.getMine().subscribe(data => this.userProducts = data);
-    this.userProducts = [
-      { id: 1, productId: 101, productName: 'Moniteur Dell 27"', productCode: 'PR-1001', serial: 'SN-20240312-001', dateAcquired: '2024-03-12' },
-      { id: 2, productId: 102, productName: 'Clavier Logitech MX', productCode: 'PR-1002', dateAcquired: '2024-05-01' }
-    ];
+  loadUserPurchases(): void {
+    if (!this.currentUser) return;
+    
+    this.purchaseService.getUserPurchases(this.currentUser.id).subscribe({
+      next: (purchases) => {
+        this.purchases = purchases;
+        // Convert purchases to userProducts format
+        this.userProducts = purchases.map(p => ({
+          id: p.id,
+          productId: p.productId,
+          productName: p.productName,
+          productCode: p.productCode,
+          serial: p.serialNumber,
+          dateAcquired: p.purchaseDate
+        }));
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Error loading purchases:', err);
+        this.userProducts = [];
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   loadRetours(): void {
-    // Replace with real service call
-    this.retours = [
-      {
-        id: 1, userProductId: 1, productName: 'Moniteur Dell 27"',
-        description: 'Pixel mort en haut à droite de l\'écran, visible sur fond blanc.',
-        date: '2024-06-15', etat: 'EN_COURS', decision: undefined,
-        history: [
-          { date: '2024-06-15T10:22:00', action: 'Demande soumise' },
-          { date: '2024-06-16T09:05:00', action: 'Pris en charge par le service qualité' }
-        ]
+    if (!this.currentUser) return;
+    this.returnsService.getAll().subscribe({
+      next: (allReturns: any[]) => {
+        // Filter returns for this client
+        const myReturns = allReturns.filter(r => r.clientId === this.currentUser!.id);
+        this.retours = myReturns.map(r => ({
+          id: r.id,
+          userProductId: r.productId,
+          productName: r.productName || `Produit #${r.productId}`,
+          description: r.raison || '',
+          photoUrl: r.imageRetourUrl,
+          date: r.dateCreation ? r.dateCreation.split('T')[0] : '',
+          etat: this.mapStatus(r.etatTraitement),
+          decision: undefined,
+          history: []
+        }));
+        this.cdr.detectChanges();
       },
-      {
-        id: 2, userProductId: 2, productName: 'Clavier Logitech MX',
-        description: 'Touche Entrée ne répond plus après 3 mois.',
-        date: '2024-05-28', etat: 'VALIDE', decision: 'Remplacement approuvé. Un nouveau produit vous sera envoyé sous 5 jours ouvrés.',
-        history: [
-          { date: '2024-05-28T14:00:00', action: 'Demande soumise' },
-          { date: '2024-05-30T11:20:00', action: 'Inspectée par le contrôle qualité' },
-          { date: '2024-06-01T08:45:00', action: 'Décision : remplacement validé' }
-        ]
+      error: (err) => {
+        console.error('Error loading retours:', err);
+        this.retours = [];
+        this.cdr.detectChanges();
       }
-    ];
+    });
+  }
+
+  private mapStatus(status: string): 'EN_ATTENTE' | 'EN_COURS' | 'VALIDE' | 'REJETE' {
+    const map: Record<string, 'EN_ATTENTE' | 'EN_COURS' | 'VALIDE' | 'REJETE'> = {
+      'INITIE': 'EN_ATTENTE',
+      'EN_ATTENTE_QUALITE': 'EN_ATTENTE',
+      'APPROUVE': 'VALIDE',
+      'REJETE': 'REJETE',
+      'TRAITE': 'VALIDE'
+    };
+    return map[status] ?? 'EN_ATTENTE';
+  }
+  
+  // ── Catalog methods ───────────────────────────────────────────────────
+  showCatalog(): void {
+    this.view = 'catalog';
+    this.loadCatalog();
+  }
+  
+  loadCatalog(): void {
+    console.log('loadCatalog() called');
+    console.log('Current loadingCatalog state:', this.loadingCatalog);
+    this.loadingCatalog = true;
+    console.log('Set loadingCatalog to true');
+    console.log('Calling productService.getAll()...');
+    console.log('ProductService instance:', this.productService);
+    
+    const subscription = this.productService.getAll();
+    console.log('Observable created:', subscription);
+    
+    subscription.subscribe({
+      next: (products) => {
+        console.log('Products loaded successfully:', products);
+        console.log('Number of products:', products.length);
+        this.catalogProducts = products;
+        this.loadingCatalog = false;
+        console.log('Set loadingCatalog to false (success)');
+        this.cdr.detectChanges(); // Manually trigger change detection
+        console.log('Change detection triggered');
+        // Load reviews for each product
+        products.forEach(p => {
+          if (p.id) this.loadProductReviews(p.id);
+        });
+      },
+      error: (err) => {
+        console.error('Error loading catalog:', err);
+        console.error('Error status:', err.status);
+        console.error('Error message:', err.message);
+        console.error('Error details:', JSON.stringify(err, null, 2));
+        this.catalogProducts = [];
+        this.loadingCatalog = false;
+        console.log('Set loadingCatalog to false (error)');
+        this.cdr.detectChanges(); // Manually trigger change detection
+      },
+      complete: () => {
+        console.log('Observable completed');
+      }
+    });
+  }
+  
+  loadProductReviews(productId: number): void {
+    this.reviewService.getProductReviews(productId).subscribe({
+      next: (reviews) => {
+        this.productReviews.set(productId, reviews);
+        this.cdr.detectChanges(); // Trigger change detection for reviews
+      },
+      error: (err) => {
+        console.error(`Error loading reviews for product ${productId}:`, err);
+        this.productReviews.set(productId, []);
+      }
+    });
+  }
+  
+  buyFromCatalog(product: ProductDTO): void {
+    if (!this.currentUser) {
+      alert('Vous devez être connecté pour acheter');
+      return;
+    }
+    
+    if (!product.id) {
+      alert('Produit invalide');
+      return;
+    }
+    
+    if (product.stockActuel === 0) {
+      alert('Ce produit n\'est plus en stock');
+      return;
+    }
+    
+    if (!confirm(`Acheter ${product.nom} pour ${product.prix} TND?`)) {
+      return;
+    }
+    
+    this.purchaseService.createPurchase(this.currentUser.id, product.id!, product.prix || 0).subscribe({
+      next: (purchase) => {
+        alert(`Achat réussi! ${product.nom} a été ajouté à vos produits.`);
+        // Reload purchases and catalog
+        this.loadUserPurchases();
+        this.loadCatalog();
+        // Go to mes produits
+        this.view = 'mes-produits';
+      },
+      error: (err) => {
+        console.error('Error creating purchase:', err);
+        alert('Erreur lors de l\'achat. Veuillez réessayer.');
+      }
+    });
+  }
+  
+  getStars(productId: number): string {
+    const reviews = this.productReviews.get(productId) || [];
+    if (reviews.length === 0) return '☆☆☆☆☆';
+    
+    const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+    const fullStars = Math.floor(avgRating);
+    const hasHalfStar = avgRating % 1 >= 0.5;
+    
+    let stars = '';
+    for (let i = 0; i < fullStars; i++) stars += '★';
+    if (hasHalfStar) stars += '★';
+    while (stars.length < 5) stars += '☆';
+    
+    return stars;
+  }
+  
+  getReviewCount(productId: number): number {
+    const reviews = this.productReviews.get(productId) || [];
+    return reviews.length;
   }
 
   // ── Modal control ─────────────────────────────────────────────────────
   openModal(type: ActiveModal): void {
     this.activeModal = type;
-    if (type === 'acquérir') this.resetAcquireForm();
     if (type === 'créer-retour') this.resetReturnForm();
   }
 
@@ -1241,47 +1609,20 @@ export class DashboardComponent implements OnInit {
   }
 
   openReturnFromProduct(p: UserProduct): void {
+    // Check if user actually purchased this product
+    if (!this.currentUser) return;
+    
+    const hasPurchased = this.purchases.some(purchase => purchase.productId === p.productId);
+    if (!hasPurchased) {
+      alert('Vous ne pouvez créer un retour que pour les produits que vous avez achetés.');
+      return;
+    }
+    
     this.openModal('créer-retour');
     this.returnProductId = p.id;
   }
 
-  // ── Acquire product ───────────────────────────────────────────────────
-  resetAcquireForm(): void {
-    this.acquireCode = '';
-    this.acquireSerial = '';
-    this.acquireFound = null;
-    this.acquireError = '';
-    this.acquireLoading = false;
-    this.acquireMsg = '';
-  }
-
-  lookupAcquireProduct(): void {
-    if (!this.acquireCode.trim()) { this.acquireError = 'Entrez un code produit.'; return; }
-    this.productService.getByCode(this.acquireCode).subscribe({
-      next: (p) => { this.acquireFound = p; this.acquireError = ''; },
-      error: () => { this.acquireFound = null; this.acquireError = 'Produit introuvable.'; }
-    });
-  }
-
-  submitAcquire(): void {
-    if (!this.acquireFound || !this.currentUser || !this.acquireFound.id) return;
-    this.acquireLoading = true;
-    // Replace with real call:
-    // this.userProductService.create({ userId: this.currentUser.id, productId: this.acquireFound.id, serial: this.acquireSerial }).subscribe(...)
-    setTimeout(() => {
-      this.userProducts.push({
-        id: Date.now(),
-        productId: this.acquireFound!.id!,
-        productName: this.acquireFound!.nom,
-        productCode: this.acquireFound!.code,
-        serial: this.acquireSerial || undefined,
-        dateAcquired: new Date().toISOString().slice(0, 10)
-      });
-      this.acquireMsg = '✅ Produit enregistré avec succès.';
-      this.acquireLoading = false;
-      setTimeout(() => this.closeModal(), 1400);
-    }, 800);
-  }
+  // ── Acquire product (removed - now using catalog) ────────────────────
 
   // ── Create return ─────────────────────────────────────────────────────
   resetReturnForm(): void {
@@ -1300,43 +1641,61 @@ export class DashboardComponent implements OnInit {
   submitReturn(): void {
     if (!this.returnProductId || !this.returnDescription.trim()) {
       this.returnMsg = 'Veuillez remplir tous les champs obligatoires.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (!this.currentUser) {
+      this.returnMsg = 'Vous devez être connecté.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    // Find the selected userProduct to get the real productId
+    const userProduct = this.userProducts.find(p => p.id === Number(this.returnProductId));
+    if (!userProduct) {
+      this.returnMsg = 'Produit invalide.';
+      this.cdr.detectChanges();
       return;
     }
 
     const doCreate = (imageUrl?: string) => {
-      const product = this.userProducts.find(p => p.id === Number(this.returnProductId));
       const payload: any = {
-        userProductId: Number(this.returnProductId),
-        description: this.returnDescription,
-        date: new Date().toISOString(),
-        etat: 'EN_ATTENTE'
+        produit: { id: userProduct.productId },
+        client: { id: this.currentUser!.id },
+        raison: this.returnDescription
       };
-      if (imageUrl) payload.photoUrl = imageUrl;
+      if (imageUrl) payload.imageRetourUrl = imageUrl;
 
-      // Replace with real call: this.returnsService.create(payload).subscribe(...)
-      setTimeout(() => {
-        const newRetour: RetourProduit = {
-          id: Date.now(),
-          userProductId: Number(this.returnProductId),
-          productName: product?.productName ?? '—',
-          description: this.returnDescription,
-          date: new Date().toISOString().slice(0, 10),
-          etat: 'EN_ATTENTE',
-          photoUrl: imageUrl,
-          history: [{ date: new Date().toISOString(), action: 'Demande soumise' }]
-        };
-        this.retours.unshift(newRetour);
-        this.returnMsg = '✅ Retour soumis avec succès.';
-        this.returnLoading = false;
-        setTimeout(() => { this.closeModal(); this.view = 'mes-retours'; }, 1400);
-      }, 800);
+      this.returnsService.create(payload).subscribe({
+        next: () => {
+          this.returnMsg = '✅ Retour soumis avec succès.';
+          this.returnLoading = false;
+          this.cdr.detectChanges();
+          this.loadRetours();
+          setTimeout(() => { this.closeModal(); this.view = 'mes-retours'; }, 1400);
+        },
+        error: (err) => {
+          console.error('Error creating return:', err);
+          this.returnMsg = '❌ Erreur lors de la soumission. Veuillez réessayer.';
+          this.returnLoading = false;
+          this.cdr.detectChanges();
+        }
+      });
     };
 
     this.returnLoading = true;
+    this.returnMsg = '';
+    this.cdr.detectChanges();
+
     if (this.returnFile) {
       this.uploadService.upload(this.returnFile).subscribe({
         next: res => doCreate(res.url || '/api/uploads/files/' + res.filename),
-        error: () => { this.returnMsg = 'Erreur lors de l\'upload de la photo.'; this.returnLoading = false; }
+        error: () => {
+          this.returnMsg = '❌ Erreur lors de l\'upload de la photo.';
+          this.returnLoading = false;
+          this.cdr.detectChanges();
+        }
       });
     } else {
       doCreate();

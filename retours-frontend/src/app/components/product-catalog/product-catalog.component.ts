@@ -1,13 +1,17 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { ProductService } from '../../services/product.service';
 import { Product } from '../../models';
+import { ReviewService, ProductReview } from '../../services/review.service';
+import { PurchaseService } from '../../services/purchase.service';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-product-catalog',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, FormsModule],
   template: `
     <div class="catalog-container">
       <div class="catalog-header">
@@ -56,8 +60,8 @@ import { Product } from '../../models';
 
             <!-- Rating -->
             <div class="rating">
-              <span class="stars">★★★★★</span>
-              <span class="review-count">({{ getRandomReviews() }})</span>
+              <span class="stars">{{ getStars(product.id) }}</span>
+              <span class="review-count">({{ getReviewCount(product.id) }})</span>
             </div>
 
             <!-- Description -->
@@ -70,6 +74,14 @@ import { Product } from '../../models';
               [disabled]="!isInStock(product)">
               {{ isInStock(product) ? 'Acheter maintenant' : 'Indisponible' }}
             </button>
+            
+            <!-- Review Button -->
+            <button 
+              (click)="openReviewModal(product)" 
+              class="btn-review"
+              *ngIf="isInStock(product)">
+              Laisser un avis
+            </button>
           </div>
         </div>
       </div>
@@ -79,6 +91,44 @@ import { Product } from '../../models';
         <div class="empty-icon">📦</div>
         <h3>Aucun produit disponible</h3>
         <p>Revenez plus tard pour découvrir nos produits</p>
+      </div>
+    </div>
+    
+    <!-- Review Modal -->
+    <div *ngIf="showReviewModal" class="modal-overlay" (click)="closeReviewModal()">
+      <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>Laisser un avis</h3>
+          <button class="modal-close" (click)="closeReviewModal()">×</button>
+        </div>
+        
+        <div class="modal-body" *ngIf="selectedProductForReview">
+          <h4>{{ selectedProductForReview.nom }}</h4>
+          
+          <div class="form-group">
+            <label>Note *</label>
+            <div class="star-rating">
+              <span *ngFor="let star of [1,2,3,4,5]" 
+                    class="star-btn" 
+                    [class.active]="star <= newReview.rating"
+                    (click)="newReview.rating = star">
+                ★
+              </span>
+            </div>
+          </div>
+          
+          <div class="form-group">
+            <label>Commentaire *</label>
+            <textarea [(ngModel)]="newReview.comment" rows="4" placeholder="Partagez votre expérience avec ce produit..."></textarea>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button class="btn-secondary" (click)="closeReviewModal()">Annuler</button>
+          <button class="btn-primary" (click)="submitReview()" [disabled]="!newReview.rating || !newReview.comment">
+            Publier l'avis
+          </button>
+        </div>
       </div>
     </div>
   `,
@@ -330,6 +380,183 @@ import { Product } from '../../models';
       color: #9ca3af;
       cursor: not-allowed;
     }
+    
+    .btn-review {
+      width: 100%;
+      padding: 0.75rem;
+      background: white;
+      color: #1a1a1a;
+      border: 2px solid #1a1a1a;
+      border-radius: 50px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    
+    .btn-review:hover {
+      background: #f9fafb;
+    }
+    
+    /* Modal Styles */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    
+    .modal-card {
+      background: white;
+      border-radius: 16px;
+      width: 90%;
+      max-width: 500px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+    
+    .modal-header {
+      padding: 1.5rem;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .modal-header h3 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #111827;
+      margin: 0;
+    }
+    
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 1.75rem;
+      color: #6b7280;
+      cursor: pointer;
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    
+    .modal-close:hover {
+      background: #f3f4f6;
+      color: #111827;
+    }
+    
+    .modal-body {
+      padding: 1.5rem;
+    }
+    
+    .modal-body h4 {
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: #111827;
+      margin: 0 0 1.5rem 0;
+    }
+    
+    .form-group {
+      margin-bottom: 1.25rem;
+    }
+    
+    .form-group label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 0.5rem;
+    }
+    
+    .form-group textarea {
+      width: 100%;
+      padding: 0.75rem;
+      border: 1.5px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 0.875rem;
+      font-family: inherit;
+      resize: vertical;
+    }
+    
+    .form-group textarea:focus {
+      outline: none;
+      border-color: #1a1a1a;
+    }
+    
+    .star-rating {
+      display: flex;
+      gap: 0.5rem;
+    }
+    
+    .star-btn {
+      font-size: 2rem;
+      color: #d1d5db;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    
+    .star-btn:hover,
+    .star-btn.active {
+      color: #fbbf24;
+    }
+    
+    .modal-footer {
+      padding: 1.5rem;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.75rem;
+      background: #f9fafb;
+      border-radius: 0 0 16px 16px;
+    }
+    
+    .btn-secondary {
+      padding: 0.625rem 1.25rem;
+      border: 1.5px solid #d1d5db;
+      background: white;
+      color: #374151;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    
+    .btn-secondary:hover {
+      background: #f9fafb;
+      border-color: #9ca3af;
+    }
+    
+    .btn-primary {
+      padding: 0.625rem 1.25rem;
+      border: none;
+      background: #1a1a1a;
+      color: white;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    
+    .btn-primary:hover:not(:disabled) {
+      background: #2a2a2a;
+    }
+    
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
 
     /* Empty State */
     .empty-state {
@@ -385,9 +612,23 @@ export class ProductCatalogComponent implements OnInit {
   products: Product[] = [];
   loading = false;
   error = '';
+  
+  // Reviews
+  productReviews: Map<number, ProductReview[]> = new Map();
+  
+  // Review modal
+  showReviewModal = false;
+  selectedProductForReview: Product | null = null;
+  newReview = {
+    rating: 0,
+    comment: ''
+  };
 
   constructor(
     private productService: ProductService,
+    private reviewService: ReviewService,
+    private purchaseService: PurchaseService,
+    private authService: AuthService,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -403,6 +644,8 @@ export class ProductCatalogComponent implements OnInit {
       next: (products: Product[]) => {
         this.products = products;
         this.loading = false;
+        // Load reviews for each product
+        products.forEach(p => this.loadProductReviews(p.id));
         this.cdr.detectChanges();
       },
       error: (err: any) => {
@@ -412,9 +655,111 @@ export class ProductCatalogComponent implements OnInit {
       }
     });
   }
+  
+  loadProductReviews(productId: number): void {
+    this.reviewService.getProductReviews(productId).subscribe({
+      next: (reviews) => {
+        this.productReviews.set(productId, reviews);
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error(`Error loading reviews for product ${productId}:`, err);
+        this.productReviews.set(productId, []);
+      }
+    });
+  }
 
   buyProduct(product: Product): void {
-    alert(`Achat de ${product.nom} - ${product.prix}€`);
+    const currentUser = this.authService.getCurrentUser();
+    if (!currentUser) {
+      alert('Vous devez être connecté pour acheter un produit');
+      return;
+    }
+    
+    if (!isInStock(product)) {
+      alert('Ce produit n\'est plus en stock');
+      return;
+    }
+    
+    // Create purchase
+    this.purchaseService.createPurchase(currentUser.id, product.id, product.prix).subscribe({
+      next: (purchase) => {
+        alert(`Achat réussi! ${product.nom} - ${product.prix} TND`);
+        // Reload products to update stock
+        this.loadProducts();
+      },
+      error: (err) => {
+        console.error('Error creating purchase:', err);
+        alert('Erreur lors de l\'achat. Veuillez réessayer.');
+      }
+    });
+  }
+  
+  openReviewModal(product: Product): void {
+    const currentUser = this.authService.getCurrentUser();
+    if (!currentUser) {
+      alert('Vous devez être connecté pour laisser un avis');
+      return;
+    }
+    
+    this.selectedProductForReview = product;
+    this.newReview = { rating: 0, comment: '' };
+    this.showReviewModal = true;
+  }
+  
+  closeReviewModal(): void {
+    this.showReviewModal = false;
+    this.selectedProductForReview = null;
+    this.newReview = { rating: 0, comment: '' };
+  }
+  
+  submitReview(): void {
+    const currentUser = this.authService.getCurrentUser();
+    if (!currentUser || !this.selectedProductForReview) return;
+    
+    if (!this.newReview.rating || !this.newReview.comment.trim()) {
+      alert('Veuillez remplir tous les champs');
+      return;
+    }
+    
+    this.reviewService.addReview(
+      currentUser.id,
+      this.selectedProductForReview.id,
+      this.newReview.rating,
+      this.newReview.comment
+    ).subscribe({
+      next: (review) => {
+        alert('Merci pour votre avis!');
+        // Reload reviews for this product
+        this.loadProductReviews(this.selectedProductForReview!.id);
+        this.closeReviewModal();
+      },
+      error: (err) => {
+        console.error('Error submitting review:', err);
+        alert('Erreur lors de la soumission de l\'avis');
+      }
+    });
+  }
+  
+  getStars(productId: number): string {
+    const reviews = this.productReviews.get(productId) || [];
+    if (reviews.length === 0) return '☆☆☆☆☆';
+    
+    const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+    const fullStars = Math.floor(avgRating);
+    const hasHalfStar = avgRating % 1 >= 0.5;
+    
+    let stars = '';
+    for (let i = 0; i < fullStars; i++) stars += '★';
+    if (hasHalfStar) stars += '★';
+    while (stars.length < 5) stars += '☆';
+    
+    return stars;
+  }
+  
+  getReviewCount(productId: number): number {
+    const reviews = this.productReviews.get(productId) || [];
+    return reviews.length;
   }
 
   getProductImage(product: Product): string {
@@ -437,11 +782,11 @@ export class ProductCatalogComponent implements OnInit {
     return `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:${color1};stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:${color2};stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='300' height='200' fill='url(%23grad)' /%3E%3Ctext x='50%25' y='50%25' font-size='80' fill='white' text-anchor='middle' dy='.3em' font-family='Arial, sans-serif' font-weight='bold'%3E${initial}%3C/text%3E%3Ctext x='50%25' y='75%25' font-size='16' fill='white' text-anchor='middle' font-family='Arial, sans-serif'%3E${product.nom}%3C/text%3E%3C/svg%3E`;
   }
 
-  getRandomReviews(): number {
-    return Math.floor(Math.random() * 50) + 10;
-  }
-
   isInStock(product: Product): boolean {
     return product.stockActuel > 0;
   }
+}
+
+function isInStock(product: Product): boolean {
+  return product.stockActuel > 0;
 }

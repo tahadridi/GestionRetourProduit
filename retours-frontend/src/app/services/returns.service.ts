@@ -16,6 +16,10 @@ export class ReturnsService {
 
   constructor(private http: HttpClient) {}
 
+  getAll(): Observable<any[]> {
+    return this.http.get<any[]>(this.base);
+  }
+
   create(payload: CreateReturnPayload): Observable<any> {
     return this.http.post<any>(this.base, payload);
   }

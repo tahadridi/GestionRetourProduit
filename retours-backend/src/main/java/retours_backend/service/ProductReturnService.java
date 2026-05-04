@@ -11,6 +11,7 @@ import retours_backend.enumeration.ReturnStatus;
 import retours_backend.repository.ProductReturnRepository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -28,6 +29,10 @@ public class ProductReturnService {
 
     public ProductReturn findById(Long id) {
         return productReturnRepository.findById(id).orElse(null);
+    }
+
+    public List<ProductReturn> findAll() {
+        return productReturnRepository.findAll();
     }
 
     public ProductReturn findByNumeroRetour(String numeroRetour) {

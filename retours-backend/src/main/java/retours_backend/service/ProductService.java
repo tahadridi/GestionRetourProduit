@@ -16,13 +16,14 @@ public class ProductService {
 
     private final ProductRepository productRepository;
 
-    public Product createProduct(String code, String nom, String description, BigDecimal prix) {
+    public Product createProduct(String code, String nom, String description, BigDecimal prix, Integer stockActuel, String imageUrl) {
         Product product = new Product();
         product.setCode(code);
         product.setNom(nom);
         product.setDescription(description);
         product.setPrix(prix);
-        product.setStockActuel(0);
+        product.setStockActuel(stockActuel != null ? stockActuel : 0);
+        product.setImageUrl(imageUrl);
         return productRepository.save(product);
     }
 
@@ -38,12 +39,18 @@ public class ProductService {
         return productRepository.findAll();
     }
 
-    public Product updateProduct(Long id, String nom, String description, BigDecimal prix) {
+    public Product updateProduct(Long id, String nom, String description, BigDecimal prix, Integer stockActuel, String imageUrl) {
         Product product = findById(id);
         if (product != null) {
             product.setNom(nom);
             product.setDescription(description);
             product.setPrix(prix);
+            if (stockActuel != null) {
+                product.setStockActuel(stockActuel);
+            }
+            if (imageUrl != null) {
+                product.setImageUrl(imageUrl);
+            }
             return productRepository.save(product);
         }
         return null;

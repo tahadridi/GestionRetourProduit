@@ -11,13 +11,15 @@ import { catchError } from 'rxjs/operators';
 import { ToastService } from '../services/toast.service';
 import { AuthService } from '../services/auth.service';
 import { Router } from '@angular/router';
+import { NgZone } from '@angular/core';
 
 @Injectable()
 export class ErrorInterceptor implements HttpInterceptor {
   constructor(
     private toastService: ToastService,
     private authService: AuthService,
-    private router: Router
+    private router: Router,
+    private ngZone: NgZone
   ) {}
 
   intercept(request: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
@@ -26,13 +28,13 @@ export class ErrorInterceptor implements HttpInterceptor {
         let errorMessage = 'Une erreur est survenue';
 
         if (error.error instanceof ErrorEvent) {
-          // Client-side error
           errorMessage = error.error.message;
         } else {
-          // Server-side error
           if (error.status === 401) {
-            this.authService.logout();
-            this.router.navigate(['/login']);
+            this.ngZone.run(() => {
+              this.authService.logout();
+              this.router.navigate(['/login']);
+            });
             errorMessage = 'Votre session a expiré. Veuillez vous reconnecter.';
           } else if (error.status === 403) {
             errorMessage = 'Accès refusé';
@@ -45,7 +47,8 @@ export class ErrorInterceptor implements HttpInterceptor {
           }
         }
 
-        this.toastService.error(errorMessage);
+        // Use setTimeout to push the toast outside the current change detection cycle
+        setTimeout(() => this.ngZone.run(() => this.toastService.error(errorMessage)), 0);
         return throwError(() => error);
       })
     );

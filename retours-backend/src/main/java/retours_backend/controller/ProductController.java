@@ -20,7 +20,14 @@ public class ProductController {
 
     @PostMapping
     public ResponseEntity<ProductDTO> createProduct(@RequestBody ProductDTO productDTO) {
-        Product product = productService.createProduct(productDTO.getCode(), productDTO.getNom(), productDTO.getDescription(), productDTO.getPrix());
+        Product product = productService.createProduct(
+            productDTO.getCode(), 
+            productDTO.getNom(), 
+            productDTO.getDescription(), 
+            productDTO.getPrix(),
+            productDTO.getStockActuel(),
+            productDTO.getImageUrl()
+        );
         return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(product));
     }
 
@@ -44,7 +51,14 @@ public class ProductController {
 
     @PutMapping("/{id}")
     public ResponseEntity<ProductDTO> updateProduct(@PathVariable Long id, @RequestBody ProductDTO productDTO) {
-        Product product = productService.updateProduct(id, productDTO.getNom(), productDTO.getDescription(), productDTO.getPrix());
+        Product product = productService.updateProduct(
+            id, 
+            productDTO.getNom(), 
+            productDTO.getDescription(), 
+            productDTO.getPrix(),
+            productDTO.getStockActuel(),
+            productDTO.getImageUrl()
+        );
         return product != null ? ResponseEntity.ok(toDTO(product)) : ResponseEntity.notFound().build();
     }
 

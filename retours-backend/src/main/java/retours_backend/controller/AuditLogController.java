@@ -27,6 +27,13 @@ public class AuditLogController {
         return auditLog != null ? ResponseEntity.ok(toDTO(auditLog)) : ResponseEntity.notFound().build();
     }
 
+    @GetMapping
+    public ResponseEntity<java.util.List<AuditLogDTO>> getAllAuditLogs() {
+        return ResponseEntity.ok(
+            auditLogService.findAll().stream().map(this::toDTO).collect(java.util.stream.Collectors.toList())
+        );
+    }
+
     @GetMapping("/user/{userId}")
     public ResponseEntity<Page<AuditLogDTO>> getAuditLogsByUser(@PathVariable Long userId, Pageable pageable) {
         var user = userService.findById(userId);

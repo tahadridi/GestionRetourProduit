@@ -56,9 +56,9 @@ public class UserController {
     }
 
     @PutMapping("/{id}/deactivate")
-    public ResponseEntity<Void> deactivateUser(@PathVariable Long id) {
-        userService.deactivateUser(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<UserDTO> toggleUserActif(@PathVariable Long id) {
+        User user = userService.toggleUserActif(id);
+        return user != null ? ResponseEntity.ok(toDTO(user)) : ResponseEntity.notFound().build();
     }
 
     @DeleteMapping("/{id}")

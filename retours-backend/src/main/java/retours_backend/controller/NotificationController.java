@@ -5,11 +5,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import retours_backend.dto.NotificationDTO;
 import retours_backend.entity.Notification;
 import retours_backend.service.NotificationService;
 import retours_backend.service.UserService;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/notifications")
@@ -20,9 +23,21 @@ public class NotificationController {
     private final UserService userService;
 
     @PostMapping
-    public ResponseEntity<NotificationDTO> createNotification(@RequestBody Notification notification) {
+    public ResponseEntity<?> createNotification(@RequestBody Notification notification) {
         Notification created = notificationService.createNotification(notification);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(created));
+    }
+
+    @GetMapping("/user/{userId}/all")
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<NotificationDTO>> getAllNotificationsByUser(@PathVariable Long userId) {
+        var user = userService.findById(userId);
+        if (user == null) return ResponseEntity.ok(List.of());
+        // Get all without pagination
+        return ResponseEntity.ok(
+            notificationService.findByUtilisateur(user, org.springframework.data.domain.Pageable.unpaged())
+                .stream().map(this::toDTO).collect(java.util.stream.Collectors.toList())
+        );
     }
 
     @GetMapping("/{id}")

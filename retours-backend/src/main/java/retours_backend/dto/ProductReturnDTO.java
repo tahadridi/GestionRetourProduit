@@ -14,7 +14,10 @@ public class ProductReturnDTO {
     private Long id;
     private String numeroRetour;
     private Long productId;
+    private String productNom;
+    private String productCode;
     private Long clientId;
+    private String clientNom;
     private String raison;
     private ReturnStatus etatTraitement;
     private String imageRetourUrl;

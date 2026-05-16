@@ -1,527 +1,723 @@
-import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
+﻿import { Component, OnInit, NgZone, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { HttpClientModule } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
-import { UserService } from '../../services/user.service';
-import { User } from '../../models';
-import { ProductApiService, ProductDTO } from '../../services/product-api.service';
-import { UploadService } from '../../services/upload.service';
-import { ReturnsService } from '../../services/returns.service';
-import { SaleOrderService } from '../../services/sale-order.service';
+
+// ── DTOs ──────────────────────────────────────────────────────────────────────
+interface ProductReturnDTO {
+  id: number;
+  numeroRetour: string;
+  productId: number;
+  productNom: string;
+  productCode: string;
+  clientId: number;
+  clientNom: string;
+  raison: string;
+  etatTraitement: 'INITIE' | 'EN_ATTENTE_QUALITE' | 'APPROUVE' | 'REJETE' | 'TRAITE';
+  imageRetourUrl?: string;
+  dateCreation: string;
+  dateDernierTraitement?: string;
+}
+
+interface NonConformityDTO {
+  id: number;
+  retourId: number;
+  description: string;
+  gravite: 'BASSE' | 'MOYENNE' | 'HAUTE' | 'CRITIQUE';
+  dateCreation: string;
+}
+
+type ActiveView = 'home' | 'returns' | 'detail';
 
 @Component({
-  selector: 'app-dashboard',
+  selector: 'app-returns-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, HttpClientModule],
+  imports: [CommonModule, RouterModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="shell">
-      <!-- Sidebar -->
-      <nav class="sidebar">
-        <div class="brand">
-          <div class="brand-dot"></div>
-          <span class="brand-name">Gestio<span class="brand-accent">Pro</span></span>
+<div class="app-shell">
+
+  <!-- ── Sidebar ─────────────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <span class="brand-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      </span>
+      <span class="brand-name">QualityPro</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      <button class="nav-item" [class.active]="view === 'home'" (click)="view = 'home'">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Dashboard
+      </button>
+      <button class="nav-item" [class.active]="view === 'returns' || view === 'detail'" (click)="goToReturns()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+        Retours
+        <span class="nav-badge" *ngIf="pendingCount > 0">{{ pendingCount }}</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-chip" *ngIf="currentUser">
+        <div class="user-avatar">{{ initials }}</div>
+        <div class="user-info">
+          <span class="user-name">{{ currentUser.nom }}</span>
+          <span class="user-role">Qualité</span>
         </div>
+      </div>
+      <button class="logout-btn" (click)="logout()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Déconnexion
+      </button>
+    </div>
+  </aside>
 
-        <ul class="nav-links">
-          <li class="nav-item active">
-            <span class="nav-icon">⬡</span>
-            <span>Tableau de bord</span>
-          </li>
-          <li class="nav-item" routerLink="/returns">
-            <span class="nav-icon">↩</span>
-            <span>Retours</span>
-          </li>
-          <li class="nav-item" routerLink="/products">
-            <span class="nav-icon">◈</span>
-            <span>Catalogue</span>
-          </li>
-          <li class="nav-item" routerLink="/notifications">
-            <span class="nav-icon">◉</span>
-            <span>Notifications</span>
-            <span class="badge">3</span>
-          </li>
-          <li class="nav-item" routerLink="/profile">
-            <span class="nav-icon">◎</span>
-            <span>Profil</span>
-          </li>
-        </ul>
+  <!-- ── Main ────────────────────────────────────────────────────────── -->
+  <main class="main">
 
-        <div class="sidebar-footer" *ngIf="currentUser">
-          <div class="avatar-sm">{{ currentUser.nom?.charAt(0) | uppercase }}</div>
-          <div class="user-meta">
-            <p class="user-name">{{ currentUser.nom }}</p>
-            <p class="user-role">Gestionnaire</p>
+    <!-- ═══ HOME ══════════════════════════════════════════════════════ -->
+    <div *ngIf="view === 'home'" class="page-home">
+      <header class="page-header">
+        <div>
+          <h1>Tableau de bord</h1>
+          <p class="page-sub">Bienvenue{{ currentUser ? ', ' + currentUser.nom : '' }} — Vue d'ensemble qualité</p>
+        </div>
+        <button class="btn-primary" (click)="loadReturns()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-4.43"/></svg>
+          Actualiser
+        </button>
+      </header>
+
+      <!-- KPI Cards -->
+      <div class="kpi-row">
+        <div class="kpi-card">
+          <div class="kpi-icon kpi-icon-blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-value">{{ returns.length }}</span>
+            <span class="kpi-label">Total retours</span>
           </div>
         </div>
-      </nav>
-
-      <!-- Main content -->
-      <main class="main">
-        <!-- Topbar -->
-        <header class="topbar">
-          <div class="page-title">
-            <h1>Tableau de bord</h1>
-            <span class="breadcrumb">Accueil / Vue d'ensemble</span>
+        <div class="kpi-card">
+          <div class="kpi-icon kpi-icon-orange">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </div>
-          <div class="topbar-actions">
-            <span class="date-chip">{{ today | date:'EEEE d MMMM yyyy' }}</span>
-            <button class="icon-btn" title="Notifications">
-              <span class="notif-ring"></span>◉
+          <div class="kpi-body">
+            <span class="kpi-value kpi-warn">{{ pendingCount }}</span>
+            <span class="kpi-label">En attente</span>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon kpi-icon-green">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-value kpi-ok">{{ approvedCount }}</span>
+            <span class="kpi-label">Approuvés</span>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon kpi-icon-red">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-value kpi-danger">{{ rejectedCount }}</span>
+            <span class="kpi-label">Rejetés</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="quick-actions">
+        <button class="action-card accent" (click)="goToReturns()">
+          <div class="action-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </div>
+          <div class="action-text">
+            <strong>Gérer les retours</strong>
+            <span>{{ pendingCount }} retour(s) en attente de traitement</span>
+          </div>
+          <svg class="action-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+        <button class="action-card" (click)="setFilter('EN_ATTENTE_QUALITE'); goToReturns()">
+          <div class="action-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div class="action-text">
+            <strong>Retours en attente qualité</strong>
+            <span>Traiter les retours assignés à la qualité</span>
+          </div>
+          <svg class="action-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+
+      <!-- Recent Returns -->
+      <section class="recent-section">
+        <div class="section-head">
+          <h2>Retours récents</h2>
+          <button class="link-btn" (click)="goToReturns()">Voir tout →</button>
+        </div>
+        <div *ngIf="returns.length === 0" class="empty-state">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+          <p>Aucun retour disponible</p>
+        </div>
+        <div class="recent-table" *ngIf="returns.length > 0">
+          <div class="recent-table-head">
+            <span>N° Retour</span>
+            <span>Produit</span>
+            <span>Client</span>
+            <span>Statut</span>
+            <span>Date</span>
+          </div>
+          <div class="recent-table-row" *ngFor="let r of returns.slice(0, 5)" (click)="openDetail(r)">
+            <span class="td-mono">{{ r.numeroRetour }}</span>
+            <span>{{ r.productNom }}</span>
+            <span>{{ r.clientNom }}</span>
+            <span class="status-badge" [ngClass]="statusClass(r.etatTraitement)">{{ statusLabel(r.etatTraitement) }}</span>
+            <span class="td-date">{{ r.dateCreation | date:'dd/MM/yyyy' }}</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ═══ RETURNS LIST ══════════════════════════════════════════════ -->
+    <div *ngIf="!loading && view === 'returns'" class="page-returns">
+      <header class="page-header">
+        <div>
+          <h1>Retours produits</h1>
+          <p class="page-sub">{{ filteredReturns.length }} retour(s) affiché(s)</p>
+        </div>
+        <button class="btn-primary" (click)="loadReturns()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-4.43"/></svg>
+          Actualiser
+        </button>
+      </header>
+
+      <!-- Filter tabs -->
+      <div class="filter-tabs">
+        <button class="tab" [class.active]="statusFilter === 'TOUS'" (click)="setFilter('TOUS')">
+          Tous <span class="tab-count">{{ returns.length }}</span>
+        </button>
+        <button class="tab" [class.active]="statusFilter === 'INITIE'" (click)="setFilter('INITIE')">
+          Initiés <span class="tab-count">{{ countByStatus('INITIE') }}</span>
+        </button>
+        <button class="tab" [class.active]="statusFilter === 'EN_ATTENTE_QUALITE'" (click)="setFilter('EN_ATTENTE_QUALITE')">
+          En attente qualité <span class="tab-count">{{ countByStatus('EN_ATTENTE_QUALITE') }}</span>
+        </button>
+        <button class="tab" [class.active]="statusFilter === 'APPROUVE'" (click)="setFilter('APPROUVE')">
+          Approuvés <span class="tab-count">{{ countByStatus('APPROUVE') }}</span>
+        </button>
+        <button class="tab" [class.active]="statusFilter === 'REJETE'" (click)="setFilter('REJETE')">
+          Rejetés <span class="tab-count">{{ countByStatus('REJETE') }}</span>
+        </button>
+        <button class="tab" [class.active]="statusFilter === 'TRAITE'" (click)="setFilter('TRAITE')">
+          Traités <span class="tab-count">{{ countByStatus('TRAITE') }}</span>
+        </button>
+      </div>
+
+      <!-- Error -->
+      <div *ngIf="error" class="error-banner">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        {{ error }}
+      </div>
+
+      <!-- Empty -->
+      <div *ngIf="filteredReturns.length === 0 && !error" class="empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+        <p>Aucun retour dans cette catégorie</p>
+      </div>
+
+      <!-- Table -->
+      <div class="returns-table" *ngIf="filteredReturns.length > 0">
+        <div class="table-head">
+          <span>N° Retour</span>
+          <span>Produit</span>
+          <span>Client</span>
+          <span>Raison</span>
+          <span>Statut</span>
+          <span>Date</span>
+          <span>Actions</span>
+        </div>
+        <div class="table-row" *ngFor="let r of filteredReturns" (click)="openDetail(r)">
+          <span class="td-mono">{{ r.numeroRetour }}</span>
+          <span class="td-product">{{ r.productNom }}</span>
+          <span>{{ r.clientNom }}</span>
+          <span class="td-raison">{{ r.raison | slice:0:40 }}{{ r.raison.length > 40 ? '…' : '' }}</span>
+          <span class="status-badge" [ngClass]="statusClass(r.etatTraitement)">{{ statusLabel(r.etatTraitement) }}</span>
+          <span class="td-date">{{ r.dateCreation | date:'dd/MM/yy' }}</span>
+          <span class="td-actions" (click)="$event.stopPropagation()">
+            <button class="icon-btn green" title="Approuver" (click)="updateStatus(r, 'APPROUVE')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
             </button>
-          </div>
-        </header>
+            <button class="icon-btn red" title="Rejeter" (click)="updateStatus(r, 'REJETE')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <button class="icon-btn blue" title="Voir détail" (click)="openDetail(r)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+    </div>
 
-        <!-- KPI Strip -->
-        <section class="kpi-strip">
-          <div class="kpi-card kpi-blue">
-            <div class="kpi-top">
-              <span class="kpi-label">Retours actifs</span>
-              <span class="kpi-icon">↩</span>
-            </div>
-            <p class="kpi-value">{{ stats.returns }}</p>
-            <p class="kpi-delta positive">▲ +2 cette semaine</p>
-          </div>
-          <div class="kpi-card kpi-emerald">
-            <div class="kpi-top">
-              <span class="kpi-label">Commandes</span>
-              <span class="kpi-icon">◈</span>
-            </div>
-            <p class="kpi-value">{{ stats.orders }}</p>
-            <p class="kpi-delta positive">▲ +1 aujourd'hui</p>
-          </div>
-          <div class="kpi-card kpi-amber">
-            <div class="kpi-top">
-              <span class="kpi-label">En attente</span>
-              <span class="kpi-icon">⧗</span>
-            </div>
-            <p class="kpi-value">4</p>
-            <p class="kpi-delta neutral">→ Traitement en cours</p>
-          </div>
-          <div class="kpi-card kpi-rose">
-            <div class="kpi-top">
-              <span class="kpi-label">Taux résolution</span>
-              <span class="kpi-icon">◯</span>
-            </div>
-            <p class="kpi-value">87%</p>
-            <p class="kpi-delta positive">▲ +5% vs mois dernier</p>
-          </div>
-        </section>
+    <!-- ═══ DETAIL VIEW ═══════════════════════════════════════════════ -->
+    <div *ngIf="!loading && view === 'detail' && selectedReturn" class="page-detail">
+      <header class="page-header">
+        <button class="back-btn" (click)="view = 'returns'">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          Retour à la liste
+        </button>
+        <div class="detail-header-right">
+          <span class="status-badge lg" [ngClass]="statusClass(selectedReturn.etatTraitement)">{{ statusLabel(selectedReturn.etatTraitement) }}</span>
+        </div>
+      </header>
 
-        <!-- Content Grid -->
-        <section class="content-grid">
-          <!-- Quick actions -->
-          <div class="panel panel-actions">
-            <div class="panel-header">
-              <h2>Actions rapides</h2>
-              <span class="panel-badge">4 disponibles</span>
-            </div>
-            <div class="action-list">
-              <button class="action-row" (click)="openReturnModal()">
-                <span class="action-dot dot-blue"></span>
-                <div class="action-text">
-                  <p class="action-title">Nouveau retour</p>
-                  <p class="action-sub">Scanner produit & soumettre</p>
-                </div>
-                <span class="action-arrow">→</span>
-              </button>
-              <button class="action-row" routerLink="/returns">
-                <span class="action-dot dot-emerald"></span>
-                <div class="action-text">
-                  <p class="action-title">Voir mes retours</p>
-                  <p class="action-sub">Historique complet</p>
-                </div>
-                <span class="action-arrow">→</span>
-              </button>
-              <button class="action-row" routerLink="/products">
-                <span class="action-dot dot-amber"></span>
-                <div class="action-text">
-                  <p class="action-title">Catalogue produits</p>
-                  <p class="action-sub">Parcourir & commander</p>
-                </div>
-                <span class="action-arrow">→</span>
-              </button>
-              <button class="action-row" routerLink="/profile">
-                <span class="action-dot dot-rose"></span>
-                <div class="action-text">
-                  <p class="action-title">Mon profil</p>
-                  <p class="action-sub">Informations & sécurité</p>
-                </div>
-                <span class="action-arrow">→</span>
-              </button>
-            </div>
-          </div>
+      <div class="detail-layout">
 
-          <!-- Activity feed -->
-          <div class="panel panel-activity">
-            <div class="panel-header">
-              <h2>Activité récente</h2>
-              <button class="link-btn">Tout voir</button>
-            </div>
-            <ul class="activity-feed">
-              <li class="feed-item">
-                <span class="feed-dot dot-blue"></span>
-                <div class="feed-body">
-                  <p class="feed-title">Retour #RET-2041 créé</p>
-                  <p class="feed-time">Il y a 20 min</p>
-                </div>
-                <span class="feed-tag tag-blue">Nouveau</span>
-              </li>
-              <li class="feed-item">
-                <span class="feed-dot dot-emerald"></span>
-                <div class="feed-body">
-                  <p class="feed-title">Commande ORD-1852 validée</p>
-                  <p class="feed-time">Il y a 1h</p>
-                </div>
-                <span class="feed-tag tag-emerald">Validé</span>
-              </li>
-              <li class="feed-item">
-                <span class="feed-dot dot-amber"></span>
-                <div class="feed-body">
-                  <p class="feed-title">Retour #RET-2040 en traitement</p>
-                  <p class="feed-time">Il y a 3h</p>
-                </div>
-                <span class="feed-tag tag-amber">En cours</span>
-              </li>
-              <li class="feed-item">
-                <span class="feed-dot dot-rose"></span>
-                <div class="feed-body">
-                  <p class="feed-title">Produit PR-1005 introuvable</p>
-                  <p class="feed-time">Hier 14:22</p>
-                </div>
-                <span class="feed-tag tag-rose">Erreur</span>
-              </li>
-              <li class="feed-item">
-                <span class="feed-dot dot-emerald"></span>
-                <div class="feed-body">
-                  <p class="feed-title">Retour #RET-2038 résolu</p>
-                  <p class="feed-time">Hier 09:10</p>
-                </div>
-                <span class="feed-tag tag-emerald">Résolu</span>
-              </li>
-            </ul>
-          </div>
+        <!-- Left: Return info -->
+        <div class="detail-main">
 
-          <!-- Bar chart -->
-          <div class="panel panel-chart">
-            <div class="panel-header">
-              <h2>Retours / 7 jours</h2>
-              <span class="panel-badge">Semaine courante</span>
+          <!-- Return Info Card -->
+          <div class="detail-card">
+            <div class="detail-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+              Informations du retour
             </div>
-            <div class="bar-chart">
-              <div class="bar-col" *ngFor="let d of chartData">
-                <div class="bar-wrap">
-                  <div class="bar-fill" [style.height.%]="d.pct" [class.bar-peak]="d.peak"></div>
-                </div>
-                <span class="bar-label">{{ d.day }}</span>
+            <div class="info-grid">
+              <div class="info-row">
+                <span class="info-label">N° Retour</span>
+                <span class="info-val mono">{{ selectedReturn.numeroRetour }}</span>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Produit</span>
+                <span class="info-val">{{ selectedReturn.productNom }} <span class="code-chip">{{ selectedReturn.productCode }}</span></span>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Client</span>
+                <span class="info-val">{{ selectedReturn.clientNom }}</span>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Date de création</span>
+                <span class="info-val">{{ selectedReturn.dateCreation | date:'dd MMMM yyyy, HH:mm' }}</span>
+              </div>
+              <div class="info-row" *ngIf="selectedReturn.dateDernierTraitement">
+                <span class="info-label">Dernier traitement</span>
+                <span class="info-val">{{ selectedReturn.dateDernierTraitement | date:'dd MMMM yyyy, HH:mm' }}</span>
+              </div>
+              <div class="info-row full">
+                <span class="info-label">Raison</span>
+                <span class="info-val">{{ selectedReturn.raison }}</span>
               </div>
             </div>
-          </div>
 
-          <!-- Donut chart -->
-          <div class="panel panel-donut">
-            <div class="panel-header">
-              <h2>Statut retours</h2>
-            </div>
-            <div class="donut-wrap">
-              <svg viewBox="0 0 120 120" class="donut-svg">
-                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--track)" stroke-width="14"/>
-                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--blue)" stroke-width="14"
-                  stroke-dasharray="141 173" stroke-dashoffset="-43" stroke-linecap="round"/>
-                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--emerald)" stroke-width="14"
-                  stroke-dasharray="60 254" stroke-dashoffset="-184" stroke-linecap="round"/>
-                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--amber)" stroke-width="14"
-                  stroke-dasharray="36 278" stroke-dashoffset="-244" stroke-linecap="round"/>
-                <text x="60" y="55" text-anchor="middle" class="donut-center-val">{{ stats.returns }}</text>
-                <text x="60" y="70" text-anchor="middle" class="donut-center-lbl">Total</text>
-              </svg>
-              <ul class="legend">
-                <li><span class="leg-dot dot-blue"></span>Résolu <strong>9</strong></li>
-                <li><span class="leg-dot dot-emerald"></span>En cours <strong>2</strong></li>
-                <li><span class="leg-dot dot-amber"></span>En attente <strong>1</strong></li>
-              </ul>
+            <!-- Image -->
+            <div class="detail-image-section" *ngIf="selectedReturn.imageRetourUrl">
+              <span class="info-label">Photo du retour</span>
+              <img [src]="selectedReturn.imageRetourUrl" alt="Image retour" class="return-img" />
             </div>
           </div>
-        </section>
-      </main>
-    </div>
 
-    <!-- Modal: Créer un retour -->
-    <div *ngIf="showReturnModal" class="overlay" (click)="closeReturnModal()">
-      <div class="modal" (click)="$event.stopPropagation()">
-        <div class="modal-head">
-          <div class="modal-title-row">
-            <span class="modal-icon">↩</span>
-            <h3>Créer un retour</h3>
-          </div>
-          <button class="close-btn" (click)="closeReturnModal()">✕</button>
-        </div>
-        <div class="modal-body">
-          <div class="field">
-            <label>Code produit</label>
-            <div class="input-row">
-              <input class="field-input" [(ngModel)]="productCode" placeholder="Ex: PR-1001" (blur)="lookupProduct()" />
-              <button class="pill-btn" (click)="lookupProduct()">Vérifier</button>
+          <!-- Action Buttons Card -->
+          <div class="detail-card">
+            <div class="detail-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              Actions
             </div>
-            <div *ngIf="foundProduct" class="chip chip-success">✓ {{ foundProduct.nom }} ({{ foundProduct.code }})</div>
-            <div *ngIf="productError && !foundProduct" class="chip chip-error">✕ {{ productError }}</div>
+            <div class="action-buttons">
+              <button class="btn-action green" (click)="updateStatus(selectedReturn, 'APPROUVE')" [disabled]="actionLoading">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                Valider
+              </button>
+              <button class="btn-action red" (click)="updateStatus(selectedReturn, 'REJETE')" [disabled]="actionLoading">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                Rejeter
+              </button>
+              <button class="btn-action orange" (click)="updateStatus(selectedReturn, 'EN_ATTENTE_QUALITE')" [disabled]="actionLoading">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                En cours
+              </button>
+            </div>
+            <div *ngIf="actionMsg" class="action-msg" [class.action-msg-ok]="actionMsg.startsWith('✅')">{{ actionMsg }}</div>
           </div>
 
-          <div class="field toggle-field">
-            <span class="toggle-label">Client différent ?</span>
-            <label class="toggle">
-              <input type="checkbox" [(ngModel)]="useAlternateClient" />
-              <span class="track"><span class="thumb"></span></span>
-            </label>
-            <span class="toggle-status">{{ useAlternateClient ? 'Autre client' : 'Mon compte' }}</span>
+          <!-- Non-conformities Card -->
+          <div class="detail-card">
+            <div class="detail-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              Non-conformités
+            </div>
+
+            <!-- Loading NC -->
+            <div *ngIf="loadingNC" class="nc-loading">
+              <div class="spinner-sm"></div>
+              Chargement...
+            </div>
+
+            <!-- NC List -->
+            <div *ngIf="!loadingNC && nonConformities.length === 0" class="nc-empty">
+              Aucune non-conformité enregistrée pour ce retour.
+            </div>
+            <div class="nc-list" *ngIf="!loadingNC && nonConformities.length > 0">
+              <div class="nc-item" *ngFor="let nc of nonConformities">
+                <div class="nc-header">
+                  <span class="gravite-badge" [ngClass]="graviteClass(nc.gravite)">{{ nc.gravite }}</span>
+                  <span class="nc-date">{{ nc.dateCreation | date:'dd/MM/yyyy' }}</span>
+                </div>
+                <p class="nc-desc">{{ nc.description }}</p>
+              </div>
+            </div>
+
+            <!-- Add NC Form -->
+            <div class="nc-form">
+              <div class="nc-form-title">Ajouter une non-conformité</div>
+              <div class="field">
+                <label>Description <span class="req">*</span></label>
+                <textarea [(ngModel)]="ncDescription" rows="3" placeholder="Décrivez la non-conformité observée…" class="textarea-field"></textarea>
+              </div>
+              <div class="field">
+                <label>Gravité <span class="req">*</span></label>
+                <select [(ngModel)]="ncGravite" class="select-field">
+                  <option value="">— Sélectionnez —</option>
+                  <option value="BASSE">BASSE</option>
+                  <option value="MOYENNE">MOYENNE</option>
+                  <option value="HAUTE">HAUTE</option>
+                  <option value="CRITIQUE">CRITIQUE</option>
+                </select>
+              </div>
+              <button class="btn-primary" (click)="addNonConformity()" [disabled]="ncLoading || !ncDescription || !ncGravite">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                {{ ncLoading ? 'Enregistrement...' : 'Ajouter' }}
+              </button>
+              <div *ngIf="ncMsg" class="action-msg" [class.action-msg-ok]="ncMsg.startsWith('✅')">{{ ncMsg }}</div>
+            </div>
           </div>
 
-          <div *ngIf="!useAlternateClient && currentUser" class="chip chip-info">Connecté en tant que {{ currentUser.nom }} — ID {{ currentUser.id }}</div>
-
-          <ng-container *ngIf="useAlternateClient">
-            <div class="field"><label>Email client</label><input class="field-input" [(ngModel)]="clientEmail" placeholder="client@exemple.com" /></div>
-            <div class="field"><label>Date de commande</label><input class="field-input" type="datetime-local" [(ngModel)]="orderDate" /></div>
-          </ng-container>
-
-          <div class="field"><label>ID Client (manuel)</label><input class="field-input" [(ngModel)]="clientId" placeholder="ID numérique" /></div>
-          <div class="field"><label>Raison / Description</label><textarea class="field-input" [(ngModel)]="raison" rows="3" placeholder="Décrivez le motif du retour..."></textarea></div>
-
-          <div class="field">
-            <label>Photo (preuve)</label>
-            <label class="file-zone">
-              <input type="file" #fileInput (change)="onFileSelected($event)" accept="image/*" style="display:none"/>
-              <span class="file-icon">↑</span>
-              <span>{{ selectedFile ? selectedFile.name : 'Glissez ou cliquez pour choisir' }}</span>
-            </label>
-          </div>
         </div>
-        <div class="modal-foot">
-          <button class="ghost-btn" (click)="closeReturnModal()">Annuler</button>
-          <button class="primary-btn" (click)="submitReturn()" [disabled]="returnLoading">{{ returnLoading ? 'Envoi…' : 'Soumettre le retour' }}</button>
-        </div>
-        <p *ngIf="returnMessage" class="modal-msg">{{ returnMessage }}</p>
       </div>
     </div>
 
-    <!-- Modal: Nouvelle commande -->
-    <div *ngIf="showPurchaseModal" class="overlay" (click)="closePurchaseModal()">
-      <div class="modal" (click)="$event.stopPropagation()">
-        <div class="modal-head">
-          <div class="modal-title-row"><span class="modal-icon">◈</span><h3>Nouvelle commande</h3></div>
-          <button class="close-btn" (click)="closePurchaseModal()">✕</button>
-        </div>
-        <div class="modal-body">
-          <div class="field"><label>Order ID</label><input class="field-input" [(ngModel)]="purchaseOrderId" placeholder="Auto-généré si vide" /></div>
-          <div class="field"><label>Code produit</label><input class="field-input" [(ngModel)]="purchaseProductCode" placeholder="Ex: PR-1001" /></div>
-          <div class="field"><label>Quantité</label><input class="field-input" type="number" [(ngModel)]="purchaseQuantity" min="1" /></div>
-          <div class="field"><label>Date de commande</label><input class="field-input" type="datetime-local" [(ngModel)]="purchaseDate" /></div>
-        </div>
-        <div class="modal-foot">
-          <button class="ghost-btn" (click)="closePurchaseModal()">Annuler</button>
-          <button class="primary-btn" (click)="submitPurchase()" [disabled]="purchaseLoading">{{ purchaseLoading ? 'Envoi…' : 'Enregistrer la commande' }}</button>
-        </div>
-        <p *ngIf="purchaseMessage" class="modal-msg">{{ purchaseMessage }}</p>
-      </div>
-    </div>
+  </main>
+</div>
   `,
   styles: [`
-    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
     :host {
       display: block;
-      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      background: linear-gradient(145deg, #F4F7FC 0%, #EFF3F8 100%);
+      font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+      background: #F0F4FF;
       min-height: 100vh;
     }
 
-    /* Light theme variables */
-    :host {
-      --blue: #2563EB;
-      --emerald: #10B981;
-      --amber: #D97706;
-      --rose: #EF4444;
-      --surface: #FFFFFF;
-      --surface2: #F9FAFB;
-      --border: #E5E7EB;
-      --text-1: #1F2937;
-      --text-2: #6B7280;
-      --track: #F3F4F6;
-      --radius: 12px;
-      --radius-lg: 20px;
+    /* ── Shell ──────────────────────────────────────────────────────── */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
     }
 
-    .shell { display: flex; min-height: 100vh; }
-
-    /* Sidebar */
+    /* ── Sidebar ────────────────────────────────────────────────────── */
     .sidebar {
-      width: 260px;
-      flex-shrink: 0;
-      background: var(--surface);
-      border-right: 1px solid var(--border);
+      width: 230px;
+      min-width: 230px;
+      background: #1E3A5F;
       display: flex;
       flex-direction: column;
-      padding: 2rem 1.25rem;
       position: sticky;
       top: 0;
       height: 100vh;
     }
-    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 2rem; }
-    .brand-dot {
-      width: 10px; height: 10px;
-      border-radius: 50%;
-      background: var(--blue);
-      box-shadow: 0 0 6px var(--blue);
-    }
-    .brand-name { font-size: 1.15rem; font-weight: 700; color: var(--text-1); letter-spacing: -0.3px; }
-    .brand-accent { color: var(--blue); }
-
-    .nav-links { list-style: none; flex: 1; display: flex; flex-direction: column; gap: 6px; }
-    .nav-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 0.7rem 0.9rem;
-      border-radius: var(--radius);
-      font-size: 0.875rem;
-      color: var(--text-2);
-      cursor: pointer;
-      transition: all 0.18s;
-      position: relative;
-    }
-    .nav-item:hover { background: var(--surface2); color: var(--text-1); }
-    .nav-item.active { background: rgba(37,99,235,0.08); color: var(--blue); font-weight: 600; }
-    .nav-icon { font-size: 1rem; width: 22px; text-align: center; }
-    .badge {
-      margin-left: auto;
-      background: var(--rose);
-      color: white;
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 99px;
-    }
-
-    .sidebar-footer {
+    .sidebar-brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding-top: 1.25rem;
-      border-top: 1px solid var(--border);
+      padding: 1.5rem 1.25rem 1.25rem;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
     }
-    .avatar-sm {
-      width: 36px; height: 36px;
-      border-radius: 50%;
-      background: rgba(37,99,235,0.1);
-      color: var(--blue);
-      font-size: 0.85rem;
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #3B82F6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 15px;
       font-weight: 700;
-      display: flex; align-items: center; justify-content: center;
+      color: #fff;
+      letter-spacing: -0.3px;
     }
-    .user-meta { overflow: hidden; }
-    .user-name { font-size: 0.8rem; font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .user-role { font-size: 0.72rem; color: var(--text-2); }
+    .sidebar-nav {
+      flex: 1;
+      padding: 1rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.55);
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.9); }
+    .nav-item.active { background: rgba(59,130,246,0.25); color: #93C5FD; }
+    .nav-badge {
+      margin-left: auto;
+      background: #EF4444;
+      color: white;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 20px;
+      min-width: 20px;
+      text-align: center;
+    }
+    .sidebar-footer {
+      padding: 1rem 0.75rem 1.25rem;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .user-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #3B82F6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: white;
+      flex-shrink: 0;
+    }
+    .user-info { display: flex; flex-direction: column; gap: 1px; }
+    .user-name { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9); }
+    .user-role { font-size: 11px; color: rgba(255,255,255,0.4); }
+    .logout-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0.5rem 0.85rem;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.45);
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s;
+      width: 100%;
+    }
+    .logout-btn:hover { background: rgba(239,68,68,0.15); color: #FCA5A5; }
 
-    /* Main */
-    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    /* ── Main ───────────────────────────────────────────────────────── */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 2rem 2.5rem;
+      min-height: 100vh;
+    }
 
-    /* Topbar */
-    .topbar {
+    /* ── Loading ────────────────────────────────────────────────────── */
+    .loading-overlay {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 60vh;
+      gap: 1rem;
+      color: #6B7280;
+    }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid #DBEAFE;
+      border-top-color: #3B82F6;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    .spinner-sm {
+      width: 18px;
+      height: 18px;
+      border: 2px solid #DBEAFE;
+      border-top-color: #3B82F6;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: inline-block;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Page header ────────────────────────────────────────────────── */
+    .page-header {
       display: flex;
       justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 2rem;
+      gap: 1rem;
+    }
+    .page-header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      color: #111827;
+      letter-spacing: -0.4px;
+      margin: 0 0 4px;
+    }
+    .page-sub { font-size: 13.5px; color: #6B7280; margin: 0; }
+
+    /* ── Buttons ────────────────────────────────────────────────────── */
+    .btn-primary {
+      display: inline-flex;
       align-items: center;
-      padding: 1.25rem 2rem;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-    .page-title h1 { font-size: 1.3rem; font-weight: 700; color: var(--text-1); letter-spacing: -0.3px; }
-    .breadcrumb { font-size: 0.75rem; color: var(--text-2); }
-    .topbar-actions { display: flex; align-items: center; gap: 1rem; }
-    .date-chip {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 99px;
-      padding: 0.35rem 0.85rem;
-      font-size: 0.78rem;
-      color: var(--text-2);
-      text-transform: capitalize;
-    }
-    .icon-btn {
-      width: 36px; height: 36px;
-      border-radius: 50%;
-      border: 1px solid var(--border);
-      background: var(--surface2);
-      color: var(--text-2);
-      font-size: 1rem;
+      gap: 7px;
+      padding: 0.55rem 1.1rem;
+      background: #3B82F6;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
       cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-      position: relative;
+      transition: background 0.15s;
     }
-    .icon-btn:hover { background: var(--surface); color: var(--text-1); }
-    .notif-ring {
-      position: absolute;
-      top: 7px; right: 7px;
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: var(--rose);
-      border: 2px solid var(--surface);
+    .btn-primary:hover { background: #2563EB; }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0.5rem 1rem;
+      background: white;
+      color: #374151;
+      border: 1px solid #E5E7EB;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
     }
+    .back-btn:hover { border-color: #3B82F6; color: #3B82F6; }
 
-    /* KPI strip */
-    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; padding: 1.5rem 2rem; }
+    /* ── KPI row ────────────────────────────────────────────────────── */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 1.75rem;
+    }
     .kpi-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 1.25rem 1.25rem 1rem;
-      transition: transform 0.2s, box-shadow 0.2s;
+      background: white;
+      border-radius: 14px;
+      border: 1px solid #E5E7EB;
+      padding: 1.2rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
-    .kpi-card:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,0.05); }
-    .kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
-    .kpi-label { font-size: 0.75rem; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-    .kpi-icon { font-size: 1.1rem; opacity: 0.4; }
-    .kpi-value { font-size: 2rem; font-weight: 700; line-height: 1; margin-bottom: 0.4rem; }
-    .kpi-delta { font-size: 0.75rem; }
-    .kpi-delta.positive { color: var(--emerald); }
-    .kpi-delta.neutral { color: var(--text-2); }
-    .kpi-blue .kpi-value { color: var(--blue); }
-    .kpi-emerald .kpi-value { color: var(--emerald); }
-    .kpi-amber .kpi-value { color: var(--amber); }
-    .kpi-rose .kpi-value { color: var(--rose); }
+    .kpi-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .kpi-icon-blue { background: #DBEAFE; color: #3B82F6; }
+    .kpi-icon-orange { background: #FEF3C7; color: #D97706; }
+    .kpi-icon-green { background: #D1FAE5; color: #059669; }
+    .kpi-icon-red { background: #FEE2E2; color: #DC2626; }
+    .kpi-body { display: flex; flex-direction: column; gap: 2px; }
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      color: #111827;
+      line-height: 1;
+    }
+    .kpi-value.kpi-warn { color: #D97706; }
+    .kpi-value.kpi-ok { color: #059669; }
+    .kpi-value.kpi-danger { color: #DC2626; }
+    .kpi-label { font-size: 12px; color: #9CA3AF; font-weight: 500; }
 
-    /* Content grid */
-    .content-grid {
+    /* ── Quick actions ──────────────────────────────────────────────── */
+    .quick-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 2rem;
+    }
+    .action-card {
+      display: flex;
+      align-items: center;
       gap: 1rem;
-      padding: 0 2rem 2rem;
+      background: white;
+      border: 1px solid #E5E7EB;
+      border-radius: 14px;
+      padding: 1.1rem 1.25rem;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s;
     }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 1.25rem;
+    .action-card:hover {
+      border-color: #BFDBFE;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(59,130,246,0.08);
     }
-    .panel-header {
+    .action-card.accent { border-color: #BFDBFE; background: #EFF6FF; }
+    .action-card.accent:hover { border-color: #3B82F6; }
+    .action-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: #EFF6FF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #3B82F6;
+    }
+    .action-card.accent .action-icon { background: #DBEAFE; }
+    .action-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .action-text strong { font-size: 14px; font-weight: 600; color: #111827; }
+    .action-text span { font-size: 12.5px; color: #6B7280; }
+    .action-arrow { color: #D1D5DB; flex-shrink: 0; }
+
+    /* ── Recent section ─────────────────────────────────────────────── */
+    .recent-section { }
+    .section-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 1rem;
     }
-    .panel-header h2 { font-size: 0.95rem; font-weight: 600; color: var(--text-1); }
-    .panel-badge {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      color: var(--text-2);
-      font-size: 0.7rem;
-      padding: 3px 10px;
-      border-radius: 99px;
-    }
+    .section-head h2 { font-size: 16px; font-weight: 600; color: #111827; margin: 0; }
     .link-btn {
-      font-size: 0.75rem;
-      color: var(--blue);
+      font-size: 13px;
+      color: #3B82F6;
       background: none;
       border: none;
       cursor: pointer;
@@ -529,445 +725,593 @@ import { SaleOrderService } from '../../services/sale-order.service';
     }
     .link-btn:hover { text-decoration: underline; }
 
-    /* Action list */
-    .action-list { display: flex; flex-direction: column; gap: 0.5rem; }
-    .action-row {
-      display: flex;
-      align-items: center;
-      gap: 0.85rem;
-      padding: 0.8rem 0.8rem;
-      border-radius: var(--radius);
-      border: 1px solid transparent;
-      background: transparent;
-      cursor: pointer;
-      width: 100%;
-      text-align: left;
+    /* ── Tables ─────────────────────────────────────────────────────── */
+    .recent-table, .returns-table {
+      background: white;
+      border-radius: 14px;
+      border: 1px solid #E5E7EB;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
-    .action-row:hover { background: var(--surface2); border-color: var(--border); }
-    .action-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-    .action-text { flex: 1; }
-    .action-title { font-size: 0.85rem; font-weight: 600; color: var(--text-1); }
-    .action-sub { font-size: 0.75rem; color: var(--text-2); }
-    .action-arrow { color: var(--text-2); font-size: 0.9rem; }
-    .action-row:hover .action-arrow { transform: translateX(2px); }
-    .dot-blue { background: var(--blue); }
-    .dot-emerald { background: var(--emerald); }
-    .dot-amber { background: var(--amber); }
-    .dot-rose { background: var(--rose); }
-
-    /* Activity feed */
-    .activity-feed { list-style: none; display: flex; flex-direction: column; gap: 0; }
-    .feed-item {
-      display: flex;
-      align-items: center;
-      gap: 0.85rem;
-      padding: 0.8rem 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .feed-item:last-child { border-bottom: none; }
-    .feed-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-    .feed-body { flex: 1; }
-    .feed-title { font-size: 0.8rem; color: var(--text-1); font-weight: 500; }
-    .feed-time { font-size: 0.7rem; color: var(--text-2); margin-top: 2px; }
-    .feed-tag {
-      font-size: 0.68rem;
+    .recent-table-head, .table-head {
+      display: grid;
+      padding: 0.75rem 1.25rem;
+      background: #F9FAFB;
+      border-bottom: 1px solid #E5E7EB;
+      font-size: 11.5px;
       font-weight: 600;
-      padding: 3px 9px;
-      border-radius: 99px;
+      color: #6B7280;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.5px;
     }
-    .tag-blue { background: rgba(37,99,235,0.1); color: var(--blue); }
-    .tag-emerald { background: rgba(16,185,129,0.1); color: var(--emerald); }
-    .tag-amber { background: rgba(217,119,6,0.1); color: var(--amber); }
-    .tag-rose { background: rgba(239,68,68,0.1); color: var(--rose); }
+    .recent-table-head { grid-template-columns: 1.5fr 2fr 2fr 1.5fr 1.2fr; }
+    .table-head { grid-template-columns: 1.5fr 2fr 1.5fr 2fr 1.5fr 1.2fr 1.2fr; }
+    .recent-table-row, .table-row {
+      display: grid;
+      padding: 0.85rem 1.25rem;
+      border-bottom: 1px solid #F3F4F6;
+      font-size: 13.5px;
+      color: #374151;
+      align-items: center;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    .recent-table-row { grid-template-columns: 1.5fr 2fr 2fr 1.5fr 1.2fr; }
+    .table-row { grid-template-columns: 1.5fr 2fr 1.5fr 2fr 1.5fr 1.2fr 1.2fr; }
+    .recent-table-row:last-child, .table-row:last-child { border-bottom: none; }
+    .recent-table-row:hover, .table-row:hover { background: #F0F7FF; }
+    .td-mono { font-family: 'Courier New', monospace; font-size: 12.5px; color: #6B7280; }
+    .td-product { font-weight: 600; color: #111827; }
+    .td-raison { color: #6B7280; }
+    .td-date { color: #9CA3AF; font-size: 12.5px; }
+    .td-actions { display: flex; gap: 6px; align-items: center; }
 
-    /* Bar chart */
-    .panel-chart { grid-column: 1; }
-    .bar-chart {
-      display: flex;
-      gap: 8px;
-      align-items: flex-end;
-      height: 120px;
-    }
-    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; }
-    .bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; }
-    .bar-fill {
-      width: 100%;
-      border-radius: 6px 6px 0 0;
-      background: rgba(37,99,235,0.2);
-      transition: height 0.4s;
-    }
-    .bar-fill.bar-peak { background: var(--blue); }
-    .bar-label { font-size: 0.65rem; color: var(--text-2); }
-
-    /* Donut */
-    .panel-donut { grid-column: 2; grid-row: 2; }
-    .donut-wrap { display: flex; align-items: center; gap: 1.5rem; }
-    .donut-svg { width: 120px; flex-shrink: 0; }
-    .donut-center-val {
-      font-size: 22px;
-      font-weight: 700;
-      fill: var(--text-1);
-      font-family: 'Inter', system-ui;
-    }
-    .donut-center-lbl {
-      font-size: 9px;
-      fill: var(--text-2);
-      font-family: 'Inter', system-ui;
-    }
-    .legend { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
-    .legend li { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--text-2); }
-    .leg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-    .legend li strong { color: var(--text-1); margin-left: auto; padding-left: 1rem; }
-
-    /* Modal */
-    .overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.4);
-      backdrop-filter: blur(4px);
+    /* ── Icon buttons ───────────────────────────────────────────────── */
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      z-index: 1000;
-      padding: 1rem;
+      transition: all 0.15s;
     }
-    .modal {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      width: 100%;
-      max-width: 520px;
-      max-height: 90vh;
-      overflow-y: auto;
-      box-shadow: 0 20px 35px -12px rgba(0,0,0,0.1);
-    }
-    .modal-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 1.2rem 1.5rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .modal-title-row { display: flex; align-items: center; gap: 10px; }
-    .modal-icon {
-      width: 34px; height: 34px;
-      background: rgba(37,99,235,0.1);
-      color: var(--blue);
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1rem;
-    }
-    .modal-head h3 { font-size: 1rem; font-weight: 600; color: var(--text-1); }
-    .close-btn {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      color: var(--text-2);
-      width: 32px; height: 32px;
-      border-radius: 50%;
-      font-size: 0.8rem;
-      cursor: pointer;
-    }
-    .close-btn:hover { background: var(--rose); border-color: var(--rose); color: white; }
-    .modal-body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
-    .modal-foot {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.75rem;
-      padding: 1rem 1.5rem 1.5rem;
-      border-top: 1px solid var(--border);
-    }
-    .modal-msg {
-      margin: 0 1.5rem 1.5rem;
-      font-size: 0.75rem;
-      background: rgba(37,99,235,0.08);
-      border: 1px solid rgba(37,99,235,0.2);
-      color: var(--blue);
-      padding: 0.6rem 1rem;
-      border-radius: 10px;
-    }
+    .icon-btn.green { background: #D1FAE5; color: #059669; }
+    .icon-btn.green:hover { background: #059669; color: white; }
+    .icon-btn.red { background: #FEE2E2; color: #DC2626; }
+    .icon-btn.red:hover { background: #DC2626; color: white; }
+    .icon-btn.blue { background: #DBEAFE; color: #3B82F6; }
+    .icon-btn.blue:hover { background: #3B82F6; color: white; }
 
-    /* Form fields */
-    .field { display: flex; flex-direction: column; gap: 5px; }
-    .field label { font-size: 0.75rem; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.05em; }
-    .field-input {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.65rem 0.85rem;
-      font-size: 0.85rem;
-      color: var(--text-1);
-      font-family: inherit;
-      outline: none;
-    }
-    .field-input:focus { border-color: var(--blue); }
-    .input-row { display: flex; gap: 8px; }
-    .pill-btn {
-      background: rgba(37,99,235,0.08);
-      border: 1px solid rgba(37,99,235,0.2);
-      color: var(--blue);
-      padding: 0.5rem 1rem;
-      border-radius: 99px;
-      font-size: 0.75rem;
+    /* ── Status badges ──────────────────────────────────────────────── */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11.5px;
       font-weight: 600;
-      cursor: pointer;
+      white-space: nowrap;
     }
-    .pill-btn:hover { background: rgba(37,99,235,0.15); }
-    .chip {
+    .status-badge.lg { font-size: 13px; padding: 5px 14px; }
+    .status-initie { background: #F3F4F6; color: #6B7280; }
+    .status-attente { background: #FEF3C7; color: #D97706; }
+    .status-approuve { background: #D1FAE5; color: #059669; }
+    .status-rejete { background: #FEE2E2; color: #DC2626; }
+    .status-traite { background: #DBEAFE; color: #3B82F6; }
+
+    /* ── Gravite badges ─────────────────────────────────────────────── */
+    .gravite-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .gravite-basse { background: #D1FAE5; color: #059669; }
+    .gravite-moyenne { background: #FEF3C7; color: #D97706; }
+    .gravite-haute { background: #FEE2E2; color: #DC2626; }
+    .gravite-critique { background: #7F1D1D; color: #FCA5A5; }
+
+    /* ── Filter tabs ────────────────────────────────────────────────── */
+    .filter-tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+    .tab {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.75rem;
-      padding: 5px 12px;
-      border-radius: 99px;
-    }
-    .chip-success { background: rgba(16,185,129,0.1); color: var(--emerald); border: 1px solid rgba(16,185,129,0.2); }
-    .chip-error { background: rgba(239,68,68,0.1); color: var(--rose); border: 1px solid rgba(239,68,68,0.2); }
-    .chip-info { background: rgba(37,99,235,0.08); color: var(--blue); border: 1px solid rgba(37,99,235,0.2); }
-
-    .toggle-field { flex-direction: row; align-items: center; gap: 1rem; flex-wrap: wrap; }
-    .toggle-label { font-size: 0.8rem; color: var(--text-2); font-weight: 500; }
-    .toggle { position: relative; display: inline-block; width: 44px; height: 24px; }
-    .toggle input { opacity: 0; width: 0; height: 0; }
-    .track {
-      position: absolute; inset: 0;
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 99px;
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #6B7280;
+      background: white;
+      border: 1px solid #E5E7EB;
       cursor: pointer;
+      transition: all 0.15s;
     }
-    .thumb {
-      position: absolute;
-      top: 3px; left: 3px;
-      width: 16px; height: 16px;
-      border-radius: 50%;
-      background: var(--text-2);
-      transition: 0.25s;
+    .tab:hover { border-color: #BFDBFE; color: #3B82F6; }
+    .tab.active { background: #3B82F6; color: white; border-color: #3B82F6; }
+    .tab-count {
+      background: rgba(0,0,0,0.1);
+      border-radius: 20px;
+      padding: 0 6px;
+      font-size: 11px;
+      font-weight: 700;
     }
-    input:checked ~ .track { background: rgba(37,99,235,0.1); border-color: var(--blue); }
-    input:checked ~ .track .thumb { background: var(--blue); transform: translateX(20px); }
-    .toggle-status { font-size: 0.8rem; color: var(--text-2); }
+    .tab.active .tab-count { background: rgba(255,255,255,0.25); }
 
-    .file-zone {
+    /* ── Error banner ───────────────────────────────────────────────── */
+    .error-banner {
       display: flex;
       align-items: center;
+      gap: 8px;
+      padding: 0.85rem 1.1rem;
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      border-radius: 10px;
+      color: #DC2626;
+      font-size: 13.5px;
+      margin-bottom: 1rem;
+    }
+
+    /* ── Empty state ────────────────────────────────────────────────── */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem;
+      color: #9CA3AF;
       gap: 0.75rem;
-      background: var(--surface2);
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      padding: 0.7rem 1rem;
-      font-size: 0.8rem;
-      color: var(--text-2);
-      cursor: pointer;
+      background: white;
+      border-radius: 14px;
+      border: 1px solid #E5E7EB;
     }
-    .file-zone:hover { border-color: var(--blue); color: var(--text-1); }
-    .file-icon {
-      width: 30px; height: 30px;
-      background: rgba(37,99,235,0.1);
-      color: var(--blue);
+    .empty-state p { font-size: 14px; margin: 0; }
+
+    /* ── Detail layout ──────────────────────────────────────────────── */
+    .detail-layout {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+    .detail-main { display: flex; flex-direction: column; gap: 1.25rem; }
+    .detail-header-right { display: flex; align-items: center; gap: 10px; }
+
+    /* ── Detail card ────────────────────────────────────────────────── */
+    .detail-card {
+      background: white;
+      border-radius: 14px;
+      border: 1px solid #E5E7EB;
+      padding: 1.5rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .detail-card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid #F3F4F6;
+    }
+
+    /* ── Info grid ──────────────────────────────────────────────────── */
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+    .info-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .info-row.full { grid-column: 1 / -1; }
+    .info-label { font-size: 11.5px; font-weight: 600; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.4px; }
+    .info-val { font-size: 14px; color: #111827; font-weight: 500; }
+    .mono { font-family: 'Courier New', monospace; font-size: 13px; }
+    .code-chip {
+      display: inline-block;
+      background: #F3F4F6;
+      color: #6B7280;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      margin-left: 6px;
+      font-family: monospace;
+    }
+
+    /* ── Return image ───────────────────────────────────────────────── */
+    .detail-image-section {
+      margin-top: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .return-img {
+      max-width: 320px;
+      max-height: 240px;
+      border-radius: 10px;
+      border: 1px solid #E5E7EB;
+      object-fit: cover;
+    }
+
+    /* ── Action buttons ─────────────────────────────────────────────── */
+    .action-buttons {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0.6rem 1.25rem;
       border-radius: 8px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1rem;
-      flex-shrink: 0;
-    }
-
-    .primary-btn {
-      background: linear-gradient(135deg, #2563EB, #1E40AF);
-      color: white;
-      border: none;
-      padding: 0.65rem 1.5rem;
-      border-radius: 10px;
-      font-size: 0.85rem;
+      font-size: 13.5px;
       font-weight: 600;
+      border: none;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: all 0.15s;
     }
-    .primary-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(37,99,235,0.2); }
-    .primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-    .ghost-btn {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      color: var(--text-2);
-      padding: 0.65rem 1.25rem;
-      border-radius: 10px;
-      font-size: 0.85rem;
-      font-weight: 500;
-      cursor: pointer;
+    .btn-action:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-action.green { background: #D1FAE5; color: #059669; }
+    .btn-action.green:hover:not(:disabled) { background: #059669; color: white; }
+    .btn-action.red { background: #FEE2E2; color: #DC2626; }
+    .btn-action.red:hover:not(:disabled) { background: #DC2626; color: white; }
+    .btn-action.orange { background: #FEF3C7; color: #D97706; }
+    .btn-action.orange:hover:not(:disabled) { background: #D97706; color: white; }
+    .action-msg {
+      margin-top: 0.75rem;
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #FEF2F2;
+      color: #DC2626;
+      border: 1px solid #FECACA;
     }
-    .ghost-btn:hover { background: var(--surface); color: var(--text-1); }
+    .action-msg.action-msg-ok {
+      background: #F0FDF4;
+      color: #059669;
+      border-color: #BBF7D0;
+    }
 
-    /* Responsive */
-    @media (max-width: 900px) {
-      .sidebar { display: none; }
-      .kpi-strip { grid-template-columns: repeat(2, 1fr); }
-      .content-grid { grid-template-columns: 1fr; }
-      .panel-donut { grid-column: 1; grid-row: auto; }
+    /* ── Non-conformities ───────────────────────────────────────────── */
+    .nc-loading {
+      display: flex;
+      align-items: center;
+      color: #6B7280;
+      font-size: 13.5px;
+      padding: 0.5rem 0;
     }
-    @media (max-width: 600px) {
-      .kpi-strip { grid-template-columns: 1fr 1fr; padding: 1rem; }
-      .content-grid { padding: 0 1rem 1rem; }
-      .topbar { padding: 1rem; }
+    .nc-empty {
+      color: #9CA3AF;
+      font-size: 13.5px;
+      padding: 0.5rem 0;
+      font-style: italic;
+    }
+    .nc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 1.5rem;
+    }
+    .nc-item {
+      background: #F9FAFB;
+      border: 1px solid #E5E7EB;
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+    }
+    .nc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .nc-date { font-size: 11.5px; color: #9CA3AF; }
+    .nc-desc { font-size: 13.5px; color: #374151; margin: 0; line-height: 1.5; }
+    .nc-form {
+      border-top: 1px solid #F3F4F6;
+      padding-top: 1.25rem;
+      margin-top: 1rem;
+    }
+    .nc-form-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 1rem;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 1rem;
+    }
+    .field label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #374151;
+    }
+    .req { color: #EF4444; }
+    .textarea-field, .select-field {
+      padding: 0.6rem 0.85rem;
+      border: 1px solid #D1D5DB;
+      border-radius: 8px;
+      font-size: 13.5px;
+      color: #111827;
+      background: white;
+      font-family: inherit;
+      transition: border-color 0.15s;
+      resize: vertical;
+    }
+    .textarea-field:focus, .select-field:focus {
+      outline: none;
+      border-color: #3B82F6;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
     }
   `]
 })
 export class ReturnsListComponent implements OnInit {
-  currentUser: User | null = null;
-  today = new Date();
+  // ── State ──────────────────────────────────────────────────────────────────
+  view: ActiveView = 'home';
+  currentUser: any = null;
+  loading = false;
+  error = '';
 
-  chartData = [
-    { day: 'Lu', pct: 40, peak: false },
-    { day: 'Ma', pct: 65, peak: false },
-    { day: 'Me', pct: 35, peak: false },
-    { day: 'Je', pct: 90, peak: true  },
-    { day: 'Ve', pct: 55, peak: false },
-    { day: 'Sa', pct: 20, peak: false },
-    { day: 'Di', pct: 50, peak: false },
-  ];
+  returns: ProductReturnDTO[] = [];
+  statusFilter = 'TOUS';
 
-  // Return modal
-  showReturnModal = false;
-  productCode = '';
-  foundProduct: ProductDTO | null = null;
-  productError = '';
-  clientId = '';
-  clientEmail = '';
-  orderDate = '';
-  useAlternateClient = false;
-  raison = '';
-  selectedFile: File | null = null;
-  returnLoading = false;
-  returnMessage = '';
+  // Cached computed values to prevent constant recalculation
+  filteredReturns: ProductReturnDTO[] = [];
+  pendingCount = 0;
+  approvedCount = 0;
+  rejectedCount = 0;
 
-  // Purchase modal
-  showPurchaseModal = false;
-  purchaseOrderId = '';
-  purchaseProductCode = '';
-  purchaseQuantity = 1;
-  purchaseDate = '';
-  purchaseLoading = false;
-  purchaseMessage = '';
+  selectedReturn: ProductReturnDTO | null = null;
+  actionLoading = false;
+  actionMsg = '';
 
-  @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+  nonConformities: NonConformityDTO[] = [];
+  loadingNC = false;
+  ncDescription = '';
+  ncGravite = '';
+  ncLoading = false;
+  ncMsg = '';
 
-  stats = { returns: 0, orders: 0 };
 
+  // ── Constructor ────────────────────────────────────────────────────────────
   constructor(
     private authService: AuthService,
-    private productService: ProductApiService,
-    private userService: UserService,
-    private uploadService: UploadService,
-    private returnsService: ReturnsService,
-    private saleOrderService: SaleOrderService,
+    private http: HttpClient,
+    private router: Router,
+    private ngZone: NgZone,
     private cdr: ChangeDetectorRef
   ) {}
 
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
   ngOnInit(): void {
     this.currentUser = this.authService.getCurrentUser();
-    this.syncDefaultClient();
-    this.loadStats();
+    this.loadReturns();
   }
 
-  loadStats(): void {
-    this.returnsService.getAll().subscribe({
-      next: (returns) => {
-        this.stats.returns = returns.length;
-        this.cdr.detectChanges();
-      },
-      error: () => { this.stats.returns = 0; }
-    });
+  // ── Computed ───────────────────────────────────────────────────────────────
+  get initials(): string {
+    if (!this.currentUser?.nom) return 'Q';
+    return this.currentUser.nom
+      .split(' ')
+      .map((w: string) => w[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
   }
 
-  syncDefaultClient(): void {
-    this.clientId = this.currentUser?.id ? String(this.currentUser.id) : '';
-  }
-
-  // ── Return modal ──
-  openReturnModal(): void { this.resetReturnForm(); this.showReturnModal = true; }
-  closeReturnModal(): void { this.showReturnModal = false; this.resetReturnForm(); }
-
-  resetReturnForm(): void {
-    this.productCode = ''; this.foundProduct = null; this.productError = '';
-    this.clientId = ''; this.clientEmail = ''; this.orderDate = '';
-    this.useAlternateClient = false; this.raison = '';
-    this.selectedFile = null; this.returnMessage = ''; this.returnLoading = false;
-    if (this.fileInput) this.fileInput.nativeElement.value = '';
-    this.syncDefaultClient();
-  }
-
-  lookupProduct(): void {
-    if (!this.productCode) { this.productError = 'Entrez un code produit.'; return; }
-    this.productService.getByCode(this.productCode).subscribe({
-      next: (p: ProductDTO) => { this.foundProduct = p; this.productError = ''; },
-      error: () => { this.foundProduct = null; this.productError = 'Produit non trouvé.'; }
-    });
-  }
-
-  onFileSelected(event: any): void {
-    const file = event.target.files?.[0];
-    if (file) this.selectedFile = file;
-  }
-
-  submitReturn(): void {
-    if (!this.foundProduct) { this.returnMessage = 'Vérifiez d’abord le produit.'; return; }
-
-    const doCreate = (clientIdNum: number, imageUrl?: string) => {
-      const payload: any = {
-        produit: { id: this.foundProduct!.id }, client: { id: clientIdNum },
-        raison: this.raison || '', orderDate: this.orderDate || undefined,
-        clientEmail: this.useAlternateClient ? this.clientEmail : undefined
-      };
-      if (imageUrl) payload.imageRetourUrl = imageUrl;
-      this.returnsService.create(payload).subscribe({
-        next: () => { this.returnMessage = '✅ Retour créé avec succès.'; setTimeout(() => this.closeReturnModal(), 1500); },
-        error: () => { this.returnMessage = '❌ Erreur lors de la création.'; this.returnLoading = false; }
-      });
-    };
-
-    const submitWithClient = (clientIdNum: number) => {
-      this.returnLoading = true;
-      if (this.selectedFile) {
-        this.uploadService.upload(this.selectedFile).subscribe({
-          next: res => { doCreate(clientIdNum, res.url || ('/api/uploads/files/' + res.filename)); this.returnLoading = false; },
-          error: () => { this.returnMessage = 'Erreur upload photo.'; this.returnLoading = false; }
-        });
-      } else { doCreate(clientIdNum); this.returnLoading = false; }
-    };
-
-    if (!this.useAlternateClient) {
-      if (!this.currentUser?.id) { this.returnMessage = 'Client actif non identifié.'; return; }
-      submitWithClient(this.currentUser.id); return;
+  // Update cached computed values
+  private updateComputedValues(): void {
+    // Update filtered returns
+    if (this.statusFilter === 'TOUS') {
+      this.filteredReturns = this.returns;
+    } else {
+      this.filteredReturns = this.returns.filter(r => r.etatTraitement === this.statusFilter);
     }
-    if (!this.clientEmail) { this.returnMessage = 'Email client requis.'; return; }
-    this.userService.getByEmail(this.clientEmail).subscribe({
-      next: user => submitWithClient(user.id),
-      error: () => { this.returnMessage = 'Client introuvable pour cet email.'; }
+
+    // Update counts
+    this.pendingCount = this.returns.filter(r =>
+      r.etatTraitement === 'INITIE' || r.etatTraitement === 'EN_ATTENTE_QUALITE'
+    ).length;
+    this.approvedCount = this.returns.filter(r => r.etatTraitement === 'APPROUVE').length;
+    this.rejectedCount = this.returns.filter(r => r.etatTraitement === 'REJETE').length;
+  }
+
+  countByStatus(status: string): number {
+    return this.returns.filter(r => r.etatTraitement === status).length;
+  }
+
+  // ── Navigation ─────────────────────────────────────────────────────────────
+  goToReturns(): void {
+    this.view = 'returns';
+    this.cdr.markForCheck();
+  }
+
+  setFilter(filter: string): void {
+    this.statusFilter = filter;
+    this.updateComputedValues();
+    this.cdr.markForCheck();
+  }
+
+  // ── Data loading ───────────────────────────────────────────────────────────
+  loadReturns(): void {
+    this.loading = true;
+    this.error = '';
+    this.cdr.markForCheck();
+    this.http.get<ProductReturnDTO[]>('/api/returns').subscribe({
+      next: (data) => {
+        this.returns = data || [];
+        this.updateComputedValues();
+        this.loading = false;
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.error = 'Erreur lors du chargement des retours.';
+        this.loading = false;
+        console.error('Error loading returns:', err);
+        this.cdr.markForCheck();
+      }
     });
   }
 
-  // ── Purchase modal ──
-  openPurchaseModal(): void { this.resetPurchaseForm(); this.showPurchaseModal = true; }
-  closePurchaseModal(): void { this.showPurchaseModal = false; this.resetPurchaseForm(); }
-
-  resetPurchaseForm(): void {
-    this.purchaseOrderId = `ORD-${Date.now()}`; this.purchaseProductCode = '';
-    this.purchaseQuantity = 1; this.purchaseDate = new Date().toISOString().slice(0, 16);
-    this.purchaseMessage = ''; this.purchaseLoading = false;
+  openDetail(ret: ProductReturnDTO): void {
+    this.selectedReturn = ret;
+    this.view = 'detail';
+    this.actionMsg = '';
+    this.ncMsg = '';
+    this.ncDescription = '';
+    this.ncGravite = '';
+    this.loadNonConformities(ret.id);
+    this.cdr.markForCheck();
   }
 
-  submitPurchase(): void {
-    if (!this.purchaseProductCode) { this.purchaseMessage = 'Entrez un code produit.'; return; }
-    const clientId = this.currentUser?.id;
-    if (!clientId) { this.purchaseMessage = 'Client non identifié.'; return; }
-    this.purchaseLoading = true;
+  loadNonConformities(retourId: number): void {
+    this.loadingNC = true;
+    this.nonConformities = [];
+    this.cdr.markForCheck();
+    this.http.get<NonConformityDTO[]>(`/api/nonconformities/retour/${retourId}`).subscribe({
+      next: (data) => {
+        this.nonConformities = data || [];
+        this.loadingNC = false;
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.nonConformities = [];
+        this.loadingNC = false;
+        console.error('Error loading non-conformities:', err);
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  // ── Actions ────────────────────────────────────────────────────────────────
+  updateStatus(ret: ProductReturnDTO, status: string): void {
+    this.actionLoading = true;
+    this.actionMsg = '';
+    this.cdr.markForCheck();
+    this.http.put<ProductReturnDTO>(`/api/returns/${ret.id}/status?status=${status}`, {}).subscribe({
+      next: (updated) => {
+        // Update in list
+        const idx = this.returns.findIndex(r => r.id === ret.id);
+        if (idx !== -1) {
+          this.returns[idx] = updated;
+        }
+        // Update selected if open
+        if (this.selectedReturn && this.selectedReturn.id === ret.id) {
+          this.selectedReturn = updated;
+        }
+        // Recalculate computed values
+        this.updateComputedValues();
+        this.actionLoading = false;
+        this.actionMsg = '✅ Statut mis à jour avec succès.';
+        this.cdr.markForCheck();
+        setTimeout(() => { 
+          this.actionMsg = ''; 
+          this.cdr.markForCheck();
+        }, 3000);
+      },
+      error: (err) => {
+        this.actionLoading = false;
+        this.actionMsg = '❌ Erreur lors de la mise à jour du statut.';
+        console.error('Error updating status:', err);
+        this.cdr.markForCheck();
+        setTimeout(() => { 
+          this.actionMsg = ''; 
+          this.cdr.markForCheck();
+        }, 5000);
+      }
+    });
+  }
+
+  addNonConformity(): void {
+    if (!this.selectedReturn || !this.ncDescription.trim() || !this.ncGravite) return;
+    this.ncLoading = true;
+    this.ncMsg = '';
+    this.cdr.markForCheck();
     const payload = {
-      orderId: this.purchaseOrderId || `ORD-${Date.now()}`, clientId,
-      orderDate: this.purchaseDate ? new Date(this.purchaseDate).toISOString() : undefined,
-      items: [{ productCode: this.purchaseProductCode, quantity: Number(this.purchaseQuantity || 1) }]
+      retourId: this.selectedReturn.id,
+      description: this.ncDescription.trim(),
+      gravite: this.ncGravite
     };
-    this.saleOrderService.create(payload).subscribe({
-      next: () => { this.purchaseMessage = 'Commande enregistrée !'; setTimeout(() => this.closePurchaseModal(), 1500); this.purchaseLoading = false; },
-      error: () => { this.purchaseMessage = 'Erreur lors de la commande.'; this.purchaseLoading = false; }
+    this.http.post<NonConformityDTO>('/api/nonconformities', payload).subscribe({
+      next: (nc) => {
+        this.nonConformities = [...this.nonConformities, nc];
+        this.ncDescription = '';
+        this.ncGravite = '';
+        this.ncLoading = false;
+        this.ncMsg = '✅ Non-conformité ajoutée avec succès.';
+        this.cdr.markForCheck();
+        setTimeout(() => { 
+          this.ncMsg = ''; 
+          this.cdr.markForCheck();
+        }, 3000);
+      },
+      error: (err) => {
+        this.ncLoading = false;
+        this.ncMsg = '❌ Erreur lors de l\'ajout de la non-conformité.';
+        console.error('Error adding non-conformity:', err);
+        this.cdr.markForCheck();
+        setTimeout(() => { 
+          this.ncMsg = ''; 
+          this.cdr.markForCheck();
+        }, 5000);
+      }
     });
+  }
+
+  // ── Auth ───────────────────────────────────────────────────────────────────
+  logout(): void {
+    this.authService.logout();
+    this.router.navigate(['/login']);
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  statusClass(status: string): string {
+    switch (status) {
+      case 'INITIE': return 'status-initie';
+      case 'EN_ATTENTE_QUALITE': return 'status-attente';
+      case 'APPROUVE': return 'status-approuve';
+      case 'REJETE': return 'status-rejete';
+      case 'TRAITE': return 'status-traite';
+      default: return 'status-initie';
+    }
+  }
+
+  statusLabel(status: string): string {
+    switch (status) {
+      case 'INITIE': return 'Initié';
+      case 'EN_ATTENTE_QUALITE': return 'En attente qualité';
+      case 'APPROUVE': return 'Approuvé';
+      case 'REJETE': return 'Rejeté';
+      case 'TRAITE': return 'Traité';
+      default: return status;
+    }
+  }
+
+  graviteClass(gravite: string): string {
+    switch (gravite) {
+      case 'BASSE': return 'gravite-basse';
+      case 'MOYENNE': return 'gravite-moyenne';
+      case 'HAUTE': return 'gravite-haute';
+      case 'CRITIQUE': return 'gravite-critique';
+      default: return 'gravite-basse';
+    }
   }
 }

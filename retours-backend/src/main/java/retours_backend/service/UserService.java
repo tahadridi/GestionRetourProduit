@@ -61,6 +61,15 @@ public class UserService implements UserDetailsService {
         return null;
     }
 
+    public User toggleUserActif(Long id) {
+        User user = findById(id);
+        if (user != null) {
+            user.setActif(!user.getActif());
+            return userRepository.save(user);
+        }
+        return null;
+    }
+
     public void deactivateUser(Long id) {
         User user = findById(id);
         if (user != null) {

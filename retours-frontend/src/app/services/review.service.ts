@@ -12,21 +12,14 @@ export interface ProductReview {
   reviewDate: string;
 }
 
-@Injectable({
-  providedIn: 'root'
-})
+@Injectable({ providedIn: 'root' })
 export class ReviewService {
-  private apiUrl = 'http://localhost:8080/api/reviews';
+  private apiUrl = '/api/reviews';
 
   constructor(private http: HttpClient) {}
 
   addReview(userId: number, productId: number, rating: number, comment: string): Observable<ProductReview> {
-    return this.http.post<ProductReview>(this.apiUrl, {
-      userId,
-      productId,
-      rating,
-      comment
-    });
+    return this.http.post<ProductReview>(this.apiUrl, { userId, productId, rating, comment });
   }
 
   getProductReviews(productId: number): Observable<ProductReview[]> {

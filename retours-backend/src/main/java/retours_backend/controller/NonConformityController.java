@@ -6,7 +6,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import retours_backend.dto.NonConformityDTO;
 import retours_backend.entity.NonConformity;
+import retours_backend.entity.ProductReturn;
 import retours_backend.enumeration.Severity;
+import retours_backend.repository.ProductReturnRepository;
 import retours_backend.service.NonConformityService;
 
 import java.util.List;
@@ -18,23 +20,48 @@ import java.util.stream.Collectors;
 public class NonConformityController {
 
     private final NonConformityService nonConformityService;
+    private final ProductReturnRepository productReturnRepository;
+
+    static class CreateNonConformityRequest {
+        private Long retourId;
+        private String description;
+        private Severity gravite;
+
+        public Long getRetourId() { return retourId; }
+        public void setRetourId(Long retourId) { this.retourId = retourId; }
+        public String getDescription() { return description; }
+        public void setDescription(String description) { this.description = description; }
+        public Severity getGravite() { return gravite; }
+        public void setGravite(Severity gravite) { this.gravite = gravite; }
+    }
 
     @PostMapping
-    public ResponseEntity<NonConformityDTO> createNonConformity(@RequestBody NonConformity nonConformity) {
-        NonConformity created = nonConformityService.createNonConformity(nonConformity);
+    public ResponseEntity<?> createNonConformity(@RequestBody CreateNonConformityRequest req) {
+        if (req.getRetourId() == null) return ResponseEntity.badRequest().body("retourId is required");
+        ProductReturn retour = productReturnRepository.findById(req.getRetourId()).orElse(null);
+        if (retour == null) return ResponseEntity.badRequest().body("Return not found");
+
+        NonConformity nc = new NonConformity();
+        nc.setRetour(retour);
+        nc.setDescription(req.getDescription());
+        nc.setGravite(req.getGravite());
+
+        NonConformity created = nonConformityService.createNonConformity(nc);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(created));
+    }
+
+    @GetMapping("/retour/{retourId}")
+    public ResponseEntity<List<NonConformityDTO>> getByRetour(@PathVariable Long retourId) {
+        ProductReturn retour = productReturnRepository.findById(retourId).orElse(null);
+        if (retour == null) return ResponseEntity.ok(List.of());
+        List<NonConformityDTO> ncs = nonConformityService.findByRetour(retour).stream().map(this::toDTO).collect(Collectors.toList());
+        return ResponseEntity.ok(ncs);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<NonConformityDTO> getNonConformityById(@PathVariable Long id) {
         NonConformity nc = nonConformityService.findById(id);
         return nc != null ? ResponseEntity.ok(toDTO(nc)) : ResponseEntity.notFound().build();
-    }
-
-    @GetMapping("/gravite/{gravite}")
-    public ResponseEntity<List<NonConformityDTO>> getNonConformitiesByGravite(@PathVariable Severity gravite) {
-        List<NonConformityDTO> ncs = nonConformityService.findByGravite(gravite).stream().map(this::toDTO).collect(Collectors.toList());
-        return ResponseEntity.ok(ncs);
     }
 
     @PutMapping("/{id}")

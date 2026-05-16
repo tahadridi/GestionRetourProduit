@@ -61,6 +61,23 @@ public class PurchaseService {
             .orElseThrow(() -> new RuntimeException("Purchase not found"));
         return convertToDTO(purchase);
     }
+
+    public List<PurchaseDTO> getAllPurchases() {
+        return purchaseRepository.findAll().stream()
+            .map(this::convertToDTO)
+            .collect(Collectors.toList());
+    }
+
+    public java.util.Map<String, Object> getRevenueStats() {
+        List<Purchase> all = purchaseRepository.findAll();
+        java.math.BigDecimal total = all.stream()
+            .map(Purchase::getPricePaid)
+            .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.util.Map<String, Object> stats = new java.util.HashMap<>();
+        stats.put("totalRevenue", total);
+        stats.put("totalPurchases", all.size());
+        return stats;
+    }
     
     private PurchaseDTO convertToDTO(Purchase purchase) {
         PurchaseDTO dto = new PurchaseDTO();

@@ -27,6 +27,10 @@ public class AuditLogService {
         return auditLogRepository.findById(id).orElse(null);
     }
 
+    public java.util.List<AuditLog> findAll() {
+        return auditLogRepository.findAll();
+    }
+
     public Page<AuditLog> findByUtilisateur(User utilisateur, Pageable pageable) {
         return auditLogRepository.findByUtilisateur(utilisateur, pageable);
     }

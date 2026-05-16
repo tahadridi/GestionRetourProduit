@@ -1,6 +1,6 @@
-import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClientModule } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
@@ -12,6 +12,7 @@ import { ReturnsService } from '../../services/returns.service';
 import { SaleOrderService } from '../../services/sale-order.service';
 import { PurchaseService, Purchase } from '../../services/purchase.service';
 import { ReviewService, ProductReview } from '../../services/review.service';
+import { ReclamationService } from '../../services/reclamation.service';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface UserProduct {
@@ -36,7 +37,7 @@ interface RetourProduit {
 }
 
 type ActiveView = 'home' | 'mes-produits' | 'mes-retours' | 'detail-retour' | 'catalog';
-type ActiveModal = null | 'créer-retour';
+type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
 
 @Component({
   selector: 'app-dashboard',
@@ -77,6 +78,10 @@ type ActiveModal = null | 'créer-retour';
           <span class="user-role">Client</span>
         </div>
       </div>
+      <button class="logout-btn" (click)="logout()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Déconnexion
+      </button>
     </div>
   </aside>
 
@@ -141,6 +146,17 @@ type ActiveModal = null | 'créer-retour';
           <div class="action-text">
             <strong>Créer un retour</strong>
             <span>Déclarez un retour sur un de vos produits</span>
+          </div>
+          <svg class="action-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+
+        <button class="action-card" (click)="openModal('créer-reclamation')">
+          <div class="action-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div class="action-text">
+            <strong>Soumettre une réclamation</strong>
+            <span>Signalez un problème au service qualité</span>
           </div>
           <svg class="action-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
@@ -460,6 +476,41 @@ type ActiveModal = null | 'créer-retour';
     <div *ngIf="returnMsg" class="modal-msg" [class.modal-msg-ok]="returnMsg.startsWith('✅')">{{ returnMsg }}</div>
   </div>
 </div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     MODAL : Créer une réclamation
+═══════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="activeModal === 'créer-reclamation'" class="overlay" (click)="closeModal()">
+  <div class="modal" (click)="$event.stopPropagation()">
+    <div class="modal-head">
+      <div class="modal-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Soumettre une réclamation
+      </div>
+      <button class="modal-close" (click)="closeModal()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Sujet <span class="req">*</span></label>
+        <input class="input-field" [(ngModel)]="reclamationSujet" placeholder="Ex: Produit défectueux, retard de livraison…" />
+      </div>
+      <div class="field">
+        <label>Description <span class="req">*</span></label>
+        <textarea class="input-field" [(ngModel)]="reclamationDescription" rows="4" placeholder="Décrivez votre problème en détail…"></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-ghost" (click)="closeModal()">Annuler</button>
+      <button class="btn-primary" (click)="submitReclamation()" [disabled]="reclamationLoading">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        {{ reclamationLoading ? 'Envoi…' : 'Soumettre' }}
+      </button>
+    </div>
+    <div *ngIf="reclamationMsg" class="modal-msg" [class.modal-msg-ok]="reclamationMsg.startsWith('✅')">{{ reclamationMsg }}</div>
+  </div>
+</div>
   `,
   styles: [`
     :host {
@@ -543,7 +594,26 @@ type ActiveModal = null | 'créer-retour';
     .sidebar-footer {
       padding: 1rem 0.75rem 1.25rem;
       border-top: 1px solid rgba(255,255,255,0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
     }
+    .logout-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0.5rem 0.85rem;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.45);
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s;
+      width: 100%;
+    }
+    .logout-btn:hover { background: rgba(239,68,68,0.15); color: #FCA5A5; }
     .user-chip {
       display: flex;
       align-items: center;
@@ -1064,6 +1134,31 @@ type ActiveModal = null | 'créer-retour';
       padding: 0.6rem 0.75rem;
       border: 1.5px solid #E5E5E3;
       border-radius: 8px;
+      font-size: 0.875rem;
+      background: #FAFAF9;
+      color: #1A1A1A;
+      font-family: inherit;
+      outline: none;
+      transition: 0.15s;
+      width: 100%;
+    }
+    .select-field:focus { border-color: #4F9EFF; background: white; box-shadow: 0 0 0 3px rgba(79,158,255,0.1); }
+    .input-field {
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      border: 1.5px solid #E5E5E3;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      background: #FAFAF9;
+      color: #1A1A1A;
+      font-family: inherit;
+      outline: none;
+      transition: 0.15s;
+      resize: vertical;
+      box-sizing: border-box;
+    }
+    .input-field:focus { border-color: #4F9EFF; background: white; box-shadow: 0 0 0 3px rgba(79,158,255,0.1); }
+      border-radius: 8px;
       font-size: 13.5px;
       font-family: inherit;
       color: #111;
@@ -1349,6 +1444,12 @@ export class DashboardComponent implements OnInit {
   returnLoading = false;
   returnMsg = '';
 
+  // ── Reclamation ───────────────────────────────────────────────────────
+  reclamationSujet = '';
+  reclamationDescription = '';
+  reclamationLoading = false;
+  reclamationMsg = '';
+
   constructor(
     private authService: AuthService,
     private productService: ProductApiService,
@@ -1358,13 +1459,21 @@ export class DashboardComponent implements OnInit {
     private saleOrderService: SaleOrderService,
     private purchaseService: PurchaseService,
     private reviewService: ReviewService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private ngZone: NgZone,
+    private reclamationService: ReclamationService,
+    private router: Router
   ) {}
 
   ngOnInit(): void {
     this.currentUser = this.authService.getCurrentUser();
     this.loadUserPurchases();
     this.loadRetours();
+  }
+
+  logout(): void {
+    this.authService.logout();
+    this.router.navigate(['/login']);
   }
 
   // ── Computed ─────────────────────────────────────────────────────────
@@ -1482,42 +1591,21 @@ export class DashboardComponent implements OnInit {
   }
   
   loadCatalog(): void {
-    console.log('loadCatalog() called');
-    console.log('Current loadingCatalog state:', this.loadingCatalog);
     this.loadingCatalog = true;
-    console.log('Set loadingCatalog to true');
-    console.log('Calling productService.getAll()...');
-    console.log('ProductService instance:', this.productService);
-    
-    const subscription = this.productService.getAll();
-    console.log('Observable created:', subscription);
-    
-    subscription.subscribe({
+    this.productService.getAll().subscribe({
       next: (products) => {
-        console.log('Products loaded successfully:', products);
-        console.log('Number of products:', products.length);
-        this.catalogProducts = products;
-        this.loadingCatalog = false;
-        console.log('Set loadingCatalog to false (success)');
-        this.cdr.detectChanges(); // Manually trigger change detection
-        console.log('Change detection triggered');
-        // Load reviews for each product
-        products.forEach(p => {
-          if (p.id) this.loadProductReviews(p.id);
+        this.ngZone.run(() => {
+          this.catalogProducts = products;
+          this.loadingCatalog = false;
+          products.forEach(p => { if (p.id) this.loadProductReviews(p.id); });
         });
       },
       error: (err) => {
         console.error('Error loading catalog:', err);
-        console.error('Error status:', err.status);
-        console.error('Error message:', err.message);
-        console.error('Error details:', JSON.stringify(err, null, 2));
-        this.catalogProducts = [];
-        this.loadingCatalog = false;
-        console.log('Set loadingCatalog to false (error)');
-        this.cdr.detectChanges(); // Manually trigger change detection
-      },
-      complete: () => {
-        console.log('Observable completed');
+        this.ngZone.run(() => {
+          this.catalogProducts = [];
+          this.loadingCatalog = false;
+        });
       }
     });
   }
@@ -1596,10 +1684,42 @@ export class DashboardComponent implements OnInit {
   openModal(type: ActiveModal): void {
     this.activeModal = type;
     if (type === 'créer-retour') this.resetReturnForm();
+    if (type === 'créer-reclamation') {
+      this.reclamationSujet = '';
+      this.reclamationDescription = '';
+      this.reclamationMsg = '';
+      this.reclamationLoading = false;
+    }
   }
 
   closeModal(): void {
     this.activeModal = null;
+  }
+
+  submitReclamation(): void {
+    if (!this.reclamationSujet.trim() || !this.reclamationDescription.trim()) {
+      this.reclamationMsg = '❌ Veuillez remplir le sujet et la description.';
+      return;
+    }
+    if (!this.currentUser) return;
+    this.reclamationLoading = true;
+    this.reclamationMsg = '';
+    this.reclamationService.create(this.currentUser.id, this.reclamationSujet.trim(), this.reclamationDescription.trim()).subscribe({
+      next: () => {
+        this.ngZone.run(() => {
+          this.reclamationMsg = '✅ Réclamation soumise avec succès. Le service qualité vous répondra bientôt.';
+          this.reclamationLoading = false;
+          setTimeout(() => { this.closeModal(); }, 2000);
+        });
+      },
+      error: (err) => {
+        console.error('Reclamation error:', err);
+        this.ngZone.run(() => {
+          this.reclamationMsg = '❌ Erreur lors de la soumission. Veuillez réessayer.';
+          this.reclamationLoading = false;
+        });
+      }
+    });
   }
 
   // ── Detail navigation ─────────────────────────────────────────────────

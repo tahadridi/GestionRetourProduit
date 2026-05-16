@@ -15,25 +15,26 @@ export interface Purchase {
   status: string;
 }
 
-@Injectable({
-  providedIn: 'root'
-})
+@Injectable({ providedIn: 'root' })
 export class PurchaseService {
-  private apiUrl = 'http://localhost:8080/api/purchases';
+  private apiUrl = '/api/purchases';
 
   constructor(private http: HttpClient) {}
 
   createPurchase(userId: number, productId: number, price: number, serialNumber?: string): Observable<Purchase> {
-    return this.http.post<Purchase>(this.apiUrl, {
-      userId,
-      productId,
-      price,
-      serialNumber
-    });
+    return this.http.post<Purchase>(this.apiUrl, { userId, productId, price, serialNumber });
   }
 
   getUserPurchases(userId: number): Observable<Purchase[]> {
     return this.http.get<Purchase[]>(`${this.apiUrl}/user/${userId}`);
+  }
+
+  getAllPurchases(): Observable<Purchase[]> {
+    return this.http.get<Purchase[]>(`${this.apiUrl}/all`);
+  }
+
+  getRevenue(): Observable<{ totalRevenue: number; totalPurchases: number }> {
+    return this.http.get<{ totalRevenue: number; totalPurchases: number }>(`${this.apiUrl}/revenue`);
   }
 
   checkPurchase(userId: number, productId: number): Observable<boolean> {

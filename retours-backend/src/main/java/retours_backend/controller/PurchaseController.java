@@ -43,4 +43,14 @@ public class PurchaseController {
     public ResponseEntity<PurchaseDTO> getPurchase(@PathVariable Long id) {
         return ResponseEntity.ok(purchaseService.getPurchaseById(id));
     }
+
+    @GetMapping("/all")
+    public ResponseEntity<List<PurchaseDTO>> getAllPurchases() {
+        return ResponseEntity.ok(purchaseService.getAllPurchases());
+    }
+
+    @GetMapping("/revenue")
+    public ResponseEntity<Map<String, Object>> getTotalRevenue() {
+        return ResponseEntity.ok(purchaseService.getRevenueStats());
+    }
 }

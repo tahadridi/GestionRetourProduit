@@ -28,11 +28,11 @@ public class ProductReturnService {
     }
 
     public ProductReturn findById(Long id) {
-        return productReturnRepository.findById(id).orElse(null);
+        return productReturnRepository.findByIdWithDetails(id).orElse(null);
     }
 
     public List<ProductReturn> findAll() {
-        return productReturnRepository.findAll();
+        return productReturnRepository.findAllWithDetails();
     }
 
     public ProductReturn findByNumeroRetour(String numeroRetour) {

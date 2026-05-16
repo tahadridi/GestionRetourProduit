@@ -1,18 +1,24 @@
-import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef, NgZone, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { HttpClientModule } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { ProductApiService, ProductDTO } from '../../services/product-api.service';
 import { UploadService } from '../../services/upload.service';
 import { UserService } from '../../services/user.service';
 import { AuthService } from '../../services/auth.service';
+import { PurchaseService } from '../../services/purchase.service';
+import { ReclamationService, ReclamationDTO } from '../../services/reclamation.service';
+import { NotificationService, NotificationDTO } from '../../services/notification.service';
+import { CalendarEventService, CalendarEventDTO } from '../../services/calendar-event.service';
+import { ReturnsService } from '../../services/returns.service';
 import { User } from '../../models';
 
 @Component({
   selector: 'app-admin-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, HttpClientModule],
+  imports: [CommonModule, FormsModule, RouterModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
 <div class="shell">
 
@@ -183,66 +189,41 @@ import { User } from '../../models';
           </div>
           <div class="kpi-trend down">-1.5% ce mois</div>
         </div>
-      </div>
 
-      <!-- Revenue forecast card -->
-      <div class="card card-revenue">
-        <div class="revenue-head">
-          <div>
-            <h3 class="card-title">Prévisions de revenus</h3>
-            <p class="card-sub">Évolution mensuelle sur 3 ans</p>
+        <div class="card card-kpi green">
+          <div class="kpi-head">
+            <span class="kpi-label">Revenu total</span>
+            <div class="kpi-icon green">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            </div>
           </div>
-          <div class="year-tabs">
-            <button class="yt-btn active">2024</button>
-            <button class="yt-btn">2025</button>
-            <button class="yt-btn">2026</button>
-          </div>
-        </div>
-        <div class="chart-area">
-          <svg viewBox="0 0 700 180" preserveAspectRatio="none" width="100%" height="180">
-            <line x1="0" y1="40" x2="700" y2="40" stroke="#E5E7EB" stroke-width="1"/>
-            <line x1="0" y1="80" x2="700" y2="80" stroke="#E5E7EB" stroke-width="1"/>
-            <line x1="0" y1="120" x2="700" y2="120" stroke="#E5E7EB" stroke-width="1"/>
-            <line x1="0" y1="160" x2="700" y2="160" stroke="#E5E7EB" stroke-width="1"/>
-            <polyline points="0,140 58,110 116,120 175,80 233,95 291,60 350,75 408,50 466,65 525,40 583,55 641,30 700,45" fill="none" stroke="#1E3A8A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <polyline points="0,140 58,110 116,120 175,80 233,95 291,60 350,75 408,50 466,65 525,40 583,55 641,30 700,45 700,180 0,180" fill="#1E3A8A" opacity="0.07"/>
-            <polyline points="0,155 58,130 116,145 175,115 233,125 291,100 350,110 408,85 466,100 525,80 583,90 641,68 700,78" fill="none" stroke="#3B82F6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <polyline points="0,155 58,130 116,145 175,115 233,125 291,100 350,110 408,85 466,100 525,80 583,90 641,68 700,78 700,180 0,180" fill="#3B82F6" opacity="0.07"/>
-            <polyline points="0,165 58,150 116,158 175,138 233,148 291,128 350,135 408,118 466,128 525,110 583,118 641,98 700,106" fill="none" stroke="#0891B2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <div class="chart-months">
-            <span *ngFor="let m of months">{{ m }}</span>
-          </div>
-        </div>
-        <div class="chart-legend">
-          <span class="cl-item purple"><span class="cl-dot"></span> 2024</span>
-          <span class="cl-item teal"><span class="cl-dot"></span> 2025</span>
-          <span class="cl-item pink"><span class="cl-dot"></span> 2026</span>
+          <div class="kpi-value">{{ totalRevenue | number:'1.0-0' }} TND</div>
+          <div class="kpi-trend up">{{ totalPurchases }} achats</div>
         </div>
       </div>
 
       <!-- Bottom 3 cards -->
       <div class="grid-bottom">
         <div class="card card-perf">
-          <h3 class="card-title">Performance</h3>
-          <p class="card-sub">7 derniers jours</p>
+          <h3 class="card-title">Retours produits</h3>
+          <p class="card-sub">Statistiques globales</p>
           <div class="perf-center">
             <svg viewBox="0 0 120 120" width="110" height="110">
               <circle cx="60" cy="60" r="50" fill="none" stroke="#F3F4F6" stroke-width="10"/>
               <circle cx="60" cy="60" r="50" fill="none" stroke="#1E3A8A" stroke-width="10"
-                stroke-dasharray="188 126" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+                [attr.stroke-dasharray]="getReturnStrokeDasharray('INITIE')" stroke-linecap="round" transform="rotate(-90 60 60)"/>
               <circle cx="60" cy="60" r="36" fill="none" stroke="#3B82F6" stroke-width="8"
-                stroke-dasharray="140 86" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+                [attr.stroke-dasharray]="getReturnStrokeDasharray('APPROUVE')" stroke-linecap="round" transform="rotate(-90 60 60)"/>
               <circle cx="60" cy="60" r="22" fill="none" stroke="#0891B2" stroke-width="6"
-                stroke-dasharray="90 48" stroke-linecap="round" transform="rotate(-90 60 60)"/>
-              <text x="60" y="55" text-anchor="middle" font-size="18" font-weight="700" fill="#1F2937">275</text>
-              <text x="60" y="70" text-anchor="middle" font-size="9" fill="#9CA3AF">commandes</text>
+                [attr.stroke-dasharray]="getReturnStrokeDasharray('REJETE')" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+              <text x="60" y="55" text-anchor="middle" font-size="18" font-weight="700" fill="#1F2937">{{ totalReturns }}</text>
+              <text x="60" y="70" text-anchor="middle" font-size="9" fill="#9CA3AF">retours</text>
             </svg>
           </div>
           <div class="perf-metrics">
-            <div class="pm-row"><div class="pm-dot purple"></div><span class="pm-label">Nouvelles commandes</span><span class="pm-val">64</span></div>
-            <div class="pm-row"><div class="pm-dot pink"></div><span class="pm-label">En traitement</span><span class="pm-val">6</span></div>
-            <div class="pm-row"><div class="pm-dot teal"></div><span class="pm-label">Livrées</span><span class="pm-val">12</span></div>
+            <div class="pm-row"><div class="pm-dot purple"></div><span class="pm-label">Initiés</span><span class="pm-val">{{ returnsInitie }}</span></div>
+            <div class="pm-row"><div class="pm-dot pink"></div><span class="pm-label">Approuvés</span><span class="pm-val">{{ returnsApprouve }}</span></div>
+            <div class="pm-row"><div class="pm-dot teal"></div><span class="pm-label">Rejetés</span><span class="pm-val">{{ returnsRejete }}</span></div>
           </div>
         </div>
 
@@ -344,7 +325,7 @@ import { User } from '../../models';
       <div class="page-head"><h2>Calendrier & Événements</h2><button class="btn-primary" (click)="openEventModal()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Nouvel événement</button></div>
       <div class="calendar-container"><div class="calendar-header"><button class="cal-nav-btn" (click)="previousMonth()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg></button><h3>{{ currentMonthYear }}</h3><button class="cal-nav-btn" (click)="nextMonth()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></button></div>
         <div class="calendar-grid"><div class="cal-day-header" *ngFor="let day of weekDays">{{ day }}</div><div *ngFor="let day of calendarDays" class="cal-day" [class.other-month]="!day.currentMonth" [class.today]="day.isToday" [class.selected]="day.date === selectedDate" [class.has-events]="day.events.length > 0" (click)="selectDate(day.date)"><span class="cal-day-number">{{ day.day }}</span><div class="cal-day-events" *ngIf="day.events.length > 0"><span class="event-dot" *ngFor="let event of day.events.slice(0, 3)"></span></div></div></div>
-        <div class="events-sidebar" *ngIf="selectedDate"><h4>Événements du {{ selectedDate | date:'dd MMMM yyyy':'':'fr' }}</h4><div class="events-list"><div *ngFor="let event of getEventsForDate(selectedDate)" class="event-item"><div class="event-time">{{ event.time }}</div><div class="event-content"><div class="event-title">{{ event.title }}</div><div class="event-desc">{{ event.description }}</div></div><button class="event-delete" (click)="deleteEvent(event.id)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div><div *ngIf="getEventsForDate(selectedDate).length === 0" class="no-events">Aucun événement ce jour</div></div></div>
+        <div class="events-sidebar" *ngIf="selectedDate"><h4>Événements du {{ formatSelectedDate(selectedDate) }}</h4><div class="events-list"><div *ngFor="let event of getEventsForDate(selectedDate)" class="event-item"><div class="event-time">{{ event.time }}</div><div class="event-content"><div class="event-title">{{ event.title }}</div><div class="event-desc">{{ event.description }}</div></div><button class="event-delete" (click)="deleteEvent(event.id)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div><div *ngIf="getEventsForDate(selectedDate).length === 0" class="no-events">Aucun événement ce jour</div></div></div>
       </div>
       <div class="modal-overlay" *ngIf="eventModalVisible" (click)="cancelEvent()"><div class="modal-card" (click)="$event.stopPropagation()"><div class="modal-header"><h3>Nouvel événement</h3><button class="modal-close" (click)="cancelEvent()">×</button></div><div class="modal-body" *ngIf="newEvent"><div class="form-group"><label>Date *</label><input type="date" [(ngModel)]="newEvent.date" /></div><div class="form-group"><label>Heure</label><input type="time" [(ngModel)]="newEvent.time" /></div><div class="form-group"><label>Titre *</label><input [(ngModel)]="newEvent.title" placeholder="Réunion, rendez-vous..." /></div><div class="form-group"><label>Description</label><textarea [(ngModel)]="newEvent.description" rows="3" placeholder="Détails de l'événement..."></textarea></div></div><div class="modal-footer"><button class="btn-secondary" (click)="cancelEvent()">Annuler</button><button class="btn-primary" (click)="saveEvent()">Enregistrer</button></div></div></div>
     </main>
@@ -636,21 +617,6 @@ import { User } from '../../models';
     .kpi-bars { display: flex; gap: 3px; align-items: flex-end; height: 32px; }
     .bar-mini { width: 8px; background: #BFDBFE; border-radius: 3px 3px 0 0; }
 
-    .card-revenue { margin-bottom: 16px; }
-    .revenue-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; }
-    .year-tabs { display: flex; gap: 4px; }
-    .yt-btn { padding: 0.3rem 0.75rem; border-radius: 8px; font-size: 12.5px; font-weight: 600; border: none; background: #F3F4F6; color: #6B7280; cursor: pointer; transition: 0.15s; }
-    .yt-btn.active { background: #1E3A8A; color: white; }
-    .chart-area { position: relative; }
-    .chart-months { display: flex; justify-content: space-between; padding: 6px 4px 0; font-size: 11px; color: #6B7280; }
-    .chart-months-sm { display: flex; justify-content: space-between; padding: 6px 4px 0; font-size: 11px; color: #6B7280; }
-    .chart-legend { display: flex; gap: 1.25rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #E5E7EB; }
-    .cl-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: #4B5563; font-weight: 500; }
-    .cl-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-    .cl-item.purple .cl-dot { background: #1E3A8A; }
-    .cl-item.teal .cl-dot { background: #3B82F6; }
-    .cl-item.pink .cl-dot { background: #0891B2; }
-
     .grid-bottom { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
     .card-perf { display: flex; flex-direction: column; align-items: center; }
     .perf-center { margin: 1rem 0; }
@@ -918,10 +884,16 @@ export class AdminPanelComponent implements OnInit {
   filteredReclamations: any[] = [];
   reclamationFilter = 'all';
   reclamationsCount = 0;
+  totalRevenue = 0;
+  totalPurchases = 0;
+  
+  // Returns statistics
+  totalReturns = 0;
+  returnsInitie = 0;
+  returnsApprouve = 0;
+  returnsRejete = 0;
 
   @ViewChild('productFileInput') productFileInput!: ElementRef<HTMLInputElement>;
-
-  months = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
 
   analyticsStats = [
     { label: 'Retours traités', value: '1,284', trend: '+12.5% ce mois', up: true, bg: '#EFF6FF', color: '#1E3A8A', icon: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/>' },
@@ -940,30 +912,58 @@ export class AdminPanelComponent implements OnInit {
     private uploadService: UploadService,
     private userService: UserService,
     private authService: AuthService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private ngZone: NgZone,
+    private purchaseService: PurchaseService,
+    private reclamationService: ReclamationService,
+    private notificationService: NotificationService,
+    private calendarEventService: CalendarEventService,
+    private returnsService: ReturnsService
   ) {}
 
   ngOnInit(): void {
     this.currentUser = this.authService.getCurrentUser();
     this.loadUsers();
     this.loadProducts();
+    this.loadRevenue();
+    this.loadReclamations();
+    this.loadCalendarEvents();
+    this.loadReturnsStats();
     this.generateCalendar();
-    this.loadMockReclamations();
   }
 
   loadUsers(): void {
     this.loadingUsers = true;
+    this.cdr.markForCheck();
     this.userService.getAll().subscribe({
-      next: users => { this.users = users; this.loadingUsers = false; this.updateAnalytics(); this.cdr.detectChanges(); },
-      error: () => { this.users = []; this.loadingUsers = false; this.cdr.detectChanges(); }
+      next: users => { 
+        this.users = users; 
+        this.loadingUsers = false; 
+        this.updateAnalytics(); 
+        this.cdr.markForCheck(); 
+      },
+      error: () => { 
+        this.users = []; 
+        this.loadingUsers = false; 
+        this.cdr.markForCheck(); 
+      }
     });
   }
 
   loadProducts(): void {
     this.loadingProducts = true;
+    this.cdr.markForCheck();
     this.productService.getAll().subscribe({
-      next: p => { this.products = p; this.loadingProducts = false; this.cdr.detectChanges(); },
-      error: () => { this.products = []; this.loadingProducts = false; this.cdr.detectChanges(); }
+      next: p => { 
+        this.products = p; 
+        this.loadingProducts = false; 
+        this.cdr.markForCheck(); 
+      },
+      error: () => { 
+        this.products = []; 
+        this.loadingProducts = false; 
+        this.cdr.markForCheck(); 
+      }
     });
   }
   
@@ -1016,50 +1016,106 @@ export class AdminPanelComponent implements OnInit {
     if (!this.editingUser) return;
     if (!this.editingUser.nom || !this.editingUser.email || !this.editingUser.role) { alert('Veuillez remplir tous les champs obligatoires'); return; }
     if (this.editingUser.id === 0) {
-      this.userService.create(this.editingUser).subscribe({ next: (user) => { this.users.push(user); this.userModalVisible = false; this.editingUser = null; this.updateAnalytics(); }, error: (err) => { console.error(err); alert('Erreur lors de la création'); } });
+      this.userService.create(this.editingUser).subscribe({ 
+        next: (user) => { 
+          this.users.push(user); 
+          this.userModalVisible = false; 
+          this.editingUser = null; 
+          this.updateAnalytics(); 
+          this.cdr.markForCheck();
+        }, 
+        error: (err) => { console.error(err); alert('Erreur lors de la création'); } 
+      });
     } else {
-      this.userService.update(this.editingUser.id, this.editingUser).subscribe({ next: (updated) => { const index = this.users.findIndex(u => u.id === this.editingUser!.id); if (index !== -1) this.users[index] = updated; this.userModalVisible = false; this.editingUser = null; }, error: (err) => { console.error(err); alert('Erreur lors de la modification'); } });
+      this.userService.update(this.editingUser.id, this.editingUser).subscribe({ 
+        next: (updated) => { 
+          const index = this.users.findIndex(u => u.id === this.editingUser!.id); 
+          if (index !== -1) this.users[index] = updated; 
+          this.userModalVisible = false; 
+          this.editingUser = null; 
+          this.cdr.markForCheck();
+        }, 
+        error: (err) => { console.error(err); alert('Erreur lors de la modification'); } 
+      });
     }
   }
 
-  cancelUserEdit(): void { this.userModalVisible = false; this.editingUser = null; }
+  cancelUserEdit(): void { this.userModalVisible = false; this.editingUser = null; this.cdr.markForCheck(); }
 
   deleteUser(userId: number): void {
     const user = this.users.find(u => u.id === userId);
     if (user && confirm(`Supprimer ${user.nom}?`)) {
-      this.userService.delete(userId).subscribe({ next: () => { this.users = this.users.filter(u => u.id !== userId); this.updateAnalytics(); }, error: () => alert('Erreur') });
+      this.userService.delete(userId).subscribe({ 
+        next: () => { 
+          this.users = this.users.filter(u => u.id !== userId); 
+          this.updateAnalytics(); 
+          this.cdr.markForCheck();
+        }, 
+        error: () => alert('Erreur') 
+      });
     }
   }
 
   deactivateUser(userId: number): void {
     const user = this.users.find(u => u.id === userId);
     if (user && confirm(`${user.actif ? 'Désactiver' : 'Activer'} cet utilisateur?`)) {
-      this.userService.deactivate(userId).subscribe({ next: () => { user.actif = !user.actif; this.updateAnalytics(); }, error: () => alert("Erreur statut") });
+      this.userService.toggleActif(userId).subscribe({
+        next: (updated) => {
+          const idx = this.users.findIndex(u => u.id === userId);
+          if (idx !== -1) this.users[idx] = updated;
+          this.updateAnalytics();
+          this.cdr.markForCheck();
+        },
+        error: () => alert('Erreur lors du changement de statut')
+      });
     }
   }
 
-  openProductForm(): void { this.productForm = this.emptyProductForm(); this.editingProductId = null; this.productModalVisible = true; this.productMessage = ''; this.selectedProductFile = null; }
-  closeProductForm(): void { this.productFormVisible = false; this.productModalVisible = false; this.productForm = this.emptyProductForm(); this.selectedProductFile = null; }
-  resetProductForm(): void { this.editingProductId = null; this.productForm = this.emptyProductForm(); this.productMessage = ''; this.selectedProductFile = null; }
+  openProductForm(): void { this.productForm = this.emptyProductForm(); this.editingProductId = null; this.productModalVisible = true; this.productMessage = ''; this.selectedProductFile = null; this.cdr.markForCheck(); }
+  closeProductForm(): void { this.productFormVisible = false; this.productModalVisible = false; this.productForm = this.emptyProductForm(); this.selectedProductFile = null; this.cdr.markForCheck(); }
+  resetProductForm(): void { this.editingProductId = null; this.productForm = this.emptyProductForm(); this.productMessage = ''; this.selectedProductFile = null; this.cdr.markForCheck(); }
 
   onProductFileSelected(event: any): void {
     const f = event.target.files?.[0];
     if (f) {
       this.selectedProductFile = f;
-      this.uploadService.upload(f).subscribe({ next: (response: any) => { const imageUrl = response.url || response.imageUrl || `/api/uploads/files/${response.filename}`; this.productForm.imageUrl = imageUrl; this.productMessage = '✅ Image uploaded'; }, error: () => this.productMessage = '❌ Upload failed' });
+      this.uploadService.upload(f).subscribe({ 
+        next: (response: any) => { 
+          const imageUrl = response.url || response.imageUrl || `/api/uploads/files/${response.filename}`; 
+          this.productForm.imageUrl = imageUrl; 
+          this.productMessage = '✅ Image uploaded'; 
+          this.cdr.markForCheck();
+        }, 
+        error: () => { 
+          this.productMessage = '❌ Upload failed'; 
+          this.cdr.markForCheck();
+        } 
+      });
     }
   }
 
   saveProduct(): void {
-    if (!this.productForm.code || !this.productForm.nom) { this.productMessage = 'Code et nom obligatoires.'; return; }
+    if (!this.productForm.code || !this.productForm.nom) { this.productMessage = 'Code et nom obligatoires.'; this.cdr.markForCheck(); return; }
     const payload = { ...this.productForm, prix: Number(this.productForm.prix) || 0, stockActuel: Number(this.productForm.stockActuel) || 0 };
     const req = this.editingProductId ? this.productService.update(this.editingProductId, payload) : this.productService.create(payload);
-    req.subscribe({ next: () => { this.resetProductForm(); this.productModalVisible = false; this.loadProducts(); this.productMessage = ''; }, error: () => this.productMessage = "Impossible d'enregistrer." });
+    req.subscribe({ 
+      next: () => { 
+        this.resetProductForm(); 
+        this.productModalVisible = false; 
+        this.loadProducts(); 
+        this.productMessage = ''; 
+        this.cdr.markForCheck();
+      }, 
+      error: () => { 
+        this.productMessage = "Impossible d'enregistrer."; 
+        this.cdr.markForCheck();
+      } 
+    });
   }
 
   editProduct(id: number): void {
     const p = this.products.find(x => x.id === id);
-    if (p) { this.editingProductId = id; this.productForm = { id: p.id, code: p.code, nom: p.nom, description: p.description || '', prix: p.prix, stockActuel: p.stockActuel, imageUrl: p.imageUrl || '' }; this.productModalVisible = true; this.productMessage = ''; }
+    if (p) { this.editingProductId = id; this.productForm = { id: p.id, code: p.code, nom: p.nom, description: p.description || '', prix: p.prix, stockActuel: p.stockActuel, imageUrl: p.imageUrl || '' }; this.productModalVisible = true; this.productMessage = ''; this.cdr.markForCheck(); }
   }
 
   deleteProduct(id: number): void { if (confirm("Supprimer ce produit?")) this.productService.delete(id).subscribe({ next: () => this.loadProducts(), error: () => alert("Impossible de supprimer.") }); }
@@ -1084,27 +1140,166 @@ export class AdminPanelComponent implements OnInit {
 
   previousMonth(): void { this.currentDate = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() - 1); this.generateCalendar(); }
   nextMonth(): void { this.currentDate = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() + 1); this.generateCalendar(); }
-  selectDate(date: string): void { this.selectedDate = date; }
+  selectDate(date: string): void { this.selectedDate = date; this.cdr.markForCheck(); }
   getEventsForDate(date: string): any[] { return this.events.filter(e => e.date === date); }
 
-  openEventModal(): void { this.newEvent = { id: Date.now(), date: this.selectedDate || new Date().toISOString().split('T')[0], time: '09:00', title: '', description: '' }; this.eventModalVisible = true; }
-  saveEvent(): void { if (!this.newEvent || !this.newEvent.title) { alert('Veuillez remplir le titre'); return; } this.events.push({ ...this.newEvent }); this.eventModalVisible = false; this.newEvent = null; this.generateCalendar(); localStorage.setItem('calendar_events', JSON.stringify(this.events)); }
-  cancelEvent(): void { this.eventModalVisible = false; this.newEvent = null; }
-  deleteEvent(eventId: number): void { if (confirm('Supprimer cet événement?')) { this.events = this.events.filter(e => e.id !== eventId); this.generateCalendar(); localStorage.setItem('calendar_events', JSON.stringify(this.events)); } }
-
-  loadMockReclamations(): void {
-    this.reclamations = [
-      { id: 1, userName: 'Jean Dupont', userRole: 'CLIENT', subject: 'Problème avec le retour produit', message: 'Mon retour n\'a pas été traité depuis 2 semaines.', date: new Date(2024, 4, 10, 14, 30), status: 'pending' },
-      { id: 2, userName: 'Marie Martin', userRole: 'EMPLOYE_QUALITE', subject: 'Accès au système', message: 'Je n\'arrive pas à accéder au module de validation.', date: new Date(2024, 4, 12, 9, 15), status: 'pending' },
-      { id: 3, userName: 'Pierre Dubois', userRole: 'CLIENT', subject: 'Remboursement non reçu', message: 'Le remboursement promis n\'est toujours pas arrivé.', date: new Date(2024, 4, 8, 16, 45), status: 'resolved' }
-    ];
-    this.filterReclamations();
+  formatSelectedDate(dateStr: string | null): string {
+    if (!dateStr) return '';
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    const months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    return `${day} ${months[date.getMonth()]} ${year}`;
   }
-  filterReclamations(): void { this.filteredReclamations = this.reclamationFilter === 'all' ? this.reclamations : this.reclamations.filter(r => r.status === this.reclamationFilter); this.reclamationsCount = this.reclamations.filter(r => r.status === 'pending').length; }
-  resolveReclamation(id: number): void { const r = this.reclamations.find(r => r.id === id); if (r) { r.status = 'resolved'; this.filterReclamations(); } }
+
+  openEventModal(): void { 
+    this.newEvent = { date: this.selectedDate || new Date().toISOString().split('T')[0], time: '09:00', title: '', description: '' }; 
+    this.eventModalVisible = true; 
+    this.cdr.markForCheck();
+  }
+
+  saveEvent(): void {
+    if (!this.newEvent || !this.newEvent.title.trim()) { alert('Veuillez remplir le titre'); return; }
+    if (!this.newEvent.date) { alert('Veuillez sélectionner une date'); return; }
+    const userId = this.currentUser?.id;
+    if (!userId) { alert('Utilisateur non connecté'); return; }
+    this.calendarEventService.create(
+      userId,
+      this.newEvent.title.trim(),
+      this.newEvent.description?.trim() || '',
+      this.newEvent.date,
+      this.newEvent.time || '09:00'
+    ).subscribe({
+      next: (saved) => { 
+        this.events = [...this.events, { id: saved.id, date: saved.date, time: saved.time, title: saved.title, description: saved.description }]; 
+        this.eventModalVisible = false; 
+        this.newEvent = null; 
+        this.generateCalendar(); 
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        console.error('Erreur sauvegarde événement:', err);
+        alert('Erreur lors de la sauvegarde: ' + (err?.error?.message || err?.message || 'Erreur inconnue'));
+      }
+    });
+  }
+
+  cancelEvent(): void { this.eventModalVisible = false; this.newEvent = null; this.cdr.markForCheck(); }
+
+  deleteEvent(eventId: number): void {
+    if (confirm('Supprimer cet événement?')) {
+      this.calendarEventService.delete(eventId).subscribe({
+        next: () => { 
+          this.events = this.events.filter(e => e.id !== eventId); 
+          this.generateCalendar(); 
+          this.cdr.markForCheck();
+        },
+        error: () => alert('Erreur lors de la suppression')
+      });
+    }
+  }
+
+  loadCalendarEvents(): void {
+    if (!this.currentUser) return;
+    this.calendarEventService.getUserEvents(this.currentUser.id).subscribe({
+      next: (evts) => { 
+        this.events = evts.map(e => ({ id: e.id, date: e.date, time: e.time, title: e.title, description: e.description })); 
+        this.generateCalendar(); 
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  loadRevenue(): void {
+    this.purchaseService.getRevenue().subscribe({
+      next: (stats) => { 
+        this.totalRevenue = stats.totalRevenue; 
+        this.totalPurchases = stats.totalPurchases; 
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  loadMockReclamations(): void { this.loadReclamations(); }
+
+  loadReclamations(): void {
+    this.reclamationService.getAll().subscribe({
+      next: (recs) => {
+        this.reclamations = recs.map(r => ({ id: r.id, userName: r.clientNom, userRole: 'CLIENT', subject: r.sujet, message: r.description, date: new Date(r.dateCreation), status: r.statut === 'OUVERTE' || r.statut === 'EN_COURS' ? 'pending' : 'resolved', reponse: r.reponse }));
+        this.filterReclamations();
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  filterReclamations(): void { 
+    this.filteredReclamations = this.reclamationFilter === 'all' ? this.reclamations : this.reclamations.filter(r => r.status === this.reclamationFilter); 
+    this.reclamationsCount = this.reclamations.filter(r => r.status === 'pending').length; 
+    this.cdr.markForCheck();
+  }
+
+  resolveReclamation(id: number): void {
+    const r = this.reclamations.find(r => r.id === id);
+    if (r) {
+      this.reclamationService.updateStatut(id, 'RESOLUE').subscribe({
+        next: () => { 
+          r.status = 'resolved'; 
+          this.filterReclamations(); 
+          this.cdr.markForCheck();
+        },
+        error: () => alert('Erreur')
+      });
+    }
+  }
 
   getProductGradient(p: any): string { const g = ['linear-gradient(135deg,#1E3A8A,#3B82F6)', 'linear-gradient(135deg,#0891B2,#06B6D4)', 'linear-gradient(135deg,#BE185D,#EC4899)']; return g[p.id % g.length]; }
   private reviewCache: Record<number, number> = {};
   getRandomReviews(id: number): number { if (!this.reviewCache[id]) this.reviewCache[id] = Math.floor(Math.random() * 50) + 10; return this.reviewCache[id]; }
   private emptyProductForm(): ProductDTO { return { code: '', nom: '', description: '', prix: 0, stockActuel: 0, imageUrl: '' }; }
+
+  loadReturnsStats(): void {
+    this.returnsService.getAll().subscribe({
+      next: (returns) => {
+        this.totalReturns = returns.length;
+        this.returnsInitie = returns.filter((r: any) => r.etatTraitement === 'INITIE' || r.etatTraitement === 'EN_ATTENTE_QUALITE').length;
+        this.returnsApprouve = returns.filter((r: any) => r.etatTraitement === 'APPROUVE').length;
+        this.returnsRejete = returns.filter((r: any) => r.etatTraitement === 'REJETE').length;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.totalReturns = 0;
+        this.returnsInitie = 0;
+        this.returnsApprouve = 0;
+        this.returnsRejete = 0;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  getReturnStrokeDasharray(status: string): string {
+    const circumference = 2 * Math.PI * 50; // radius = 50
+    let count = 0;
+    
+    switch(status) {
+      case 'INITIE':
+        count = this.returnsInitie;
+        break;
+      case 'APPROUVE':
+        count = this.returnsApprouve;
+        break;
+      case 'REJETE':
+        count = this.returnsRejete;
+        break;
+    }
+    
+    if (this.totalReturns === 0) return '0 314';
+    
+    const percentage = count / this.totalReturns;
+    const dashLength = circumference * percentage;
+    const gapLength = circumference - dashLength;
+    
+    return `${dashLength} ${gapLength}`;
+  }
 }

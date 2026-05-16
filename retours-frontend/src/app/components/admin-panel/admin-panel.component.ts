@@ -265,19 +265,167 @@ import { User } from '../../models';
 
     <!-- ═══════════ ANALYTICS TAB ════════════════════════════════════ -->
     <main class="content" *ngIf="activeTab === 'analytics'">
-      <div class="page-head"><h2>Analytique avancée</h2><p>Vue d'ensemble des performances</p></div>
+      <div class="page-head"><h2>Analytique avancée</h2><p>Données en temps réel de votre plateforme</p></div>
+
+      <!-- KPI Cards — real data -->
       <div class="stats-row">
-        <div class="stat-card" *ngFor="let s of analyticsStats">
-          <div class="sc-icon" [style.background]="s.bg" [style.color]="s.color"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [innerHTML]="s.icon"></svg></div>
-          <div class="sc-body"><span class="sc-label">{{ s.label }}</span><span class="sc-val">{{ s.value }}</span><span class="sc-trend" [class.up]="s.up" [class.down]="!s.up">{{ s.trend }}</span></div>
+        <div class="stat-card">
+          <div class="sc-icon" style="background:#EFF6FF;color:#1E3A8A">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+          </div>
+          <div class="sc-body">
+            <span class="sc-label">Total retours</span>
+            <span class="sc-val">{{ totalReturns }}</span>
+            <span class="sc-trend up">{{ returnsInitie }} en attente</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="sc-icon" style="background:#D1FAE5;color:#059669">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div class="sc-body">
+            <span class="sc-label">Retours approuvés</span>
+            <span class="sc-val">{{ returnsApprouve }}</span>
+            <span class="sc-trend up">{{ getApprovalRate() }}% taux d'approbation</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="sc-icon" style="background:#FEF3C7;color:#D97706">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          </div>
+          <div class="sc-body">
+            <span class="sc-label">Revenu total</span>
+            <span class="sc-val">{{ totalRevenue | number:'1.0-0' }} TND</span>
+            <span class="sc-trend up">{{ totalPurchases }} achats</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="sc-icon" style="background:#FCE7F3;color:#BE185D">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div class="sc-body">
+            <span class="sc-label">Réclamations</span>
+            <span class="sc-val">{{ reclamations.length }}</span>
+            <span class="sc-trend" [class.up]="reclamationsCount === 0" [class.down]="reclamationsCount > 0">{{ reclamationsCount }} en attente</span>
+          </div>
         </div>
       </div>
+
+      <!-- Two column layout -->
       <div class="analytics-charts">
+
+        <!-- Returns breakdown table -->
         <div class="card chart-big">
-          <div class="revenue-head"><h3 class="card-title">Évolution mensuelle</h3><select class="chart-select"><option>6 derniers mois</option><option>Cette année</option></select></div>
-          <div class="chart-area"><svg viewBox="0 0 600 150" preserveAspectRatio="none" width="100%" height="150"><line x1="0" y1="40" x2="600" y2="40" stroke="#E5E7EB" stroke-width="1"/><line x1="0" y1="80" x2="600" y2="80" stroke="#E5E7EB" stroke-width="1"/><line x1="0" y1="120" x2="600" y2="120" stroke="#E5E7EB" stroke-width="1"/><polyline points="0,130 100,100 200,110 300,70 400,85 500,50 600,65" fill="none" stroke="#1E3A8A" stroke-width="2.5"/><polyline points="0,130 100,100 200,110 300,70 400,85 500,50 600,65 600,150 0,150" fill="#1E3A8A" opacity="0.07"/></svg><div class="chart-months-sm"><span>Jan</span><span>Fév</span><span>Mar</span><span>Avr</span><span>Mai</span><span>Juin</span></div></div>
+          <div class="revenue-head">
+            <div><h3 class="card-title">Répartition des retours par statut</h3><p class="card-sub">Tous les retours enregistrés</p></div>
+          </div>
+          <div class="analytics-breakdown">
+            <div class="breakdown-row">
+              <div class="breakdown-label"><span class="bd-dot" style="background:#6B7280"></span>Initiés</div>
+              <div class="breakdown-bar-wrap"><div class="breakdown-bar" [style.width]="getReturnPct('INITIE') + '%'" style="background:#6B7280"></div></div>
+              <div class="breakdown-count">{{ countByReturnStatus('INITIE') }}</div>
+            </div>
+            <div class="breakdown-row">
+              <div class="breakdown-label"><span class="bd-dot" style="background:#F59E0B"></span>En attente qualité</div>
+              <div class="breakdown-bar-wrap"><div class="breakdown-bar" [style.width]="getReturnPct('EN_ATTENTE_QUALITE') + '%'" style="background:#F59E0B"></div></div>
+              <div class="breakdown-count">{{ countByReturnStatus('EN_ATTENTE_QUALITE') }}</div>
+            </div>
+            <div class="breakdown-row">
+              <div class="breakdown-label"><span class="bd-dot" style="background:#059669"></span>Approuvés</div>
+              <div class="breakdown-bar-wrap"><div class="breakdown-bar" [style.width]="getReturnPct('APPROUVE') + '%'" style="background:#059669"></div></div>
+              <div class="breakdown-count">{{ countByReturnStatus('APPROUVE') }}</div>
+            </div>
+            <div class="breakdown-row">
+              <div class="breakdown-label"><span class="bd-dot" style="background:#DC2626"></span>Rejetés</div>
+              <div class="breakdown-bar-wrap"><div class="breakdown-bar" [style.width]="getReturnPct('REJETE') + '%'" style="background:#DC2626"></div></div>
+              <div class="breakdown-count">{{ countByReturnStatus('REJETE') }}</div>
+            </div>
+            <div class="breakdown-row">
+              <div class="breakdown-label"><span class="bd-dot" style="background:#1E3A8A"></span>Traités</div>
+              <div class="breakdown-bar-wrap"><div class="breakdown-bar" [style.width]="getReturnPct('TRAITE') + '%'" style="background:#1E3A8A"></div></div>
+              <div class="breakdown-count">{{ countByReturnStatus('TRAITE') }}</div>
+            </div>
+            <div *ngIf="totalReturns === 0" class="no-data-msg">Aucun retour enregistré</div>
+          </div>
         </div>
-        <div class="card chart-sm"><h3 class="card-title">Répartition</h3><div class="donut-wrap"><svg viewBox="0 0 100 100" width="110" height="110"><circle cx="50" cy="50" r="42" fill="none" stroke="#E5E7EB" stroke-width="12"/><circle cx="50" cy="50" r="42" fill="none" stroke="#1E3A8A" stroke-width="12" stroke-dasharray="192 72" transform="rotate(-90 50 50)"/><circle cx="50" cy="50" r="42" fill="none" stroke="#3B82F6" stroke-width="12" stroke-dasharray="84 180" transform="rotate(108 50 50)"/></svg></div><div class="donut-legend"><span><span class="dl-dot" style="background:#1E3A8A"></span>Produits (73%)</span><span><span class="dl-dot" style="background:#3B82F6"></span>Services (27%)</span></div></div>
+
+        <!-- Users & Reclamations donut -->
+        <div class="card chart-sm">
+          <h3 class="card-title">Répartition des utilisateurs</h3>
+          <p class="card-sub">Par rôle</p>
+          <div class="donut-wrap">
+            <svg viewBox="0 0 120 120" width="120" height="120">
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#F3F4F6" stroke-width="14"/>
+              <!-- Admin segment -->
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#1E3A8A" stroke-width="14"
+                [attr.stroke-dasharray]="getRoleDonutDash('ADMIN')"
+                [attr.stroke-dashoffset]="getRoleDonutOffset('ADMIN')"
+                transform="rotate(-90 60 60)"/>
+              <!-- Qualité segment -->
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#3B82F6" stroke-width="14"
+                [attr.stroke-dasharray]="getRoleDonutDash('EMPLOYE_QUALITE')"
+                [attr.stroke-dashoffset]="getRoleDonutOffset('EMPLOYE_QUALITE')"
+                transform="rotate(-90 60 60)"/>
+              <!-- Client segment -->
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#0891B2" stroke-width="14"
+                [attr.stroke-dasharray]="getRoleDonutDash('CLIENT')"
+                [attr.stroke-dashoffset]="getRoleDonutOffset('CLIENT')"
+                transform="rotate(-90 60 60)"/>
+              <text x="60" y="56" text-anchor="middle" font-size="18" font-weight="700" fill="#1F2937">{{ users.length }}</text>
+              <text x="60" y="70" text-anchor="middle" font-size="9" fill="#9CA3AF">utilisateurs</text>
+            </svg>
+          </div>
+          <div class="donut-legend">
+            <div class="dl-row"><span class="dl-dot" style="background:#1E3A8A"></span><span>Admin</span><span class="dl-count">{{ countByRole('ADMIN') }}</span></div>
+            <div class="dl-row"><span class="dl-dot" style="background:#3B82F6"></span><span>Qualité</span><span class="dl-count">{{ countByRole('EMPLOYE_QUALITE') }}</span></div>
+            <div class="dl-row"><span class="dl-dot" style="background:#0891B2"></span><span>Client</span><span class="dl-count">{{ countByRole('CLIENT') }}</span></div>
+          </div>
+
+          <!-- Reclamations summary -->
+          <div class="rec-summary">
+            <div class="rec-sum-title">Réclamations</div>
+            <div class="rec-sum-row"><span>Ouvertes</span><span class="rec-badge pending">{{ countByReclamationStatus('OUVERTE') }}</span></div>
+            <div class="rec-sum-row"><span>En cours</span><span class="rec-badge pending">{{ countByReclamationStatus('EN_COURS') }}</span></div>
+            <div class="rec-sum-row"><span>Résolues</span><span class="rec-badge resolved">{{ countByReclamationStatus('RESOLUE') }}</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Products & Purchases summary -->
+      <div class="card" style="margin-top:16px">
+        <div class="revenue-head" style="margin-bottom:1rem">
+          <div><h3 class="card-title">Résumé des achats</h3><p class="card-sub">{{ totalPurchases }} transaction(s) enregistrée(s)</p></div>
+          <div style="text-align:right">
+            <div style="font-size:22px;font-weight:700;color:#1E3A8A">{{ totalRevenue | number:'1.2-2' }} TND</div>
+            <div style="font-size:12px;color:#6B7280">Revenu total</div>
+          </div>
+        </div>
+        <div class="stats-row" style="margin-bottom:0">
+          <div class="stat-card" style="border:1px solid #E5E7EB">
+            <div class="sc-icon" style="background:#EFF6FF;color:#1E3A8A">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>
+            </div>
+            <div class="sc-body"><span class="sc-label">Produits catalogue</span><span class="sc-val">{{ products.length }}</span></div>
+          </div>
+          <div class="stat-card" style="border:1px solid #E5E7EB">
+            <div class="sc-icon" style="background:#D1FAE5;color:#059669">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            </div>
+            <div class="sc-body"><span class="sc-label">Utilisateurs actifs</span><span class="sc-val">{{ getActiveCount() }}</span></div>
+          </div>
+          <div class="stat-card" style="border:1px solid #E5E7EB">
+            <div class="sc-icon" style="background:#FEE2E2;color:#DC2626">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            </div>
+            <div class="sc-body"><span class="sc-label">Retours rejetés</span><span class="sc-val">{{ returnsRejete }}</span></div>
+          </div>
+          <div class="stat-card" style="border:1px solid #E5E7EB">
+            <div class="sc-icon" style="background:#FEF3C7;color:#D97706">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="sc-body"><span class="sc-label">Réclamations en attente</span><span class="sc-val">{{ reclamationsCount }}</span></div>
+          </div>
+        </div>
       </div>
     </main>
 
@@ -661,9 +809,28 @@ import { User } from '../../models';
     .analytics-charts { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
     .chart-select { background: #F3F4F6; border: 1px solid #E5E7EB; border-radius: 8px; padding: 0.3rem 0.7rem; font-size: 12px; font-family: inherit; color: #111827; cursor: pointer; }
     .donut-wrap { display: flex; justify-content: center; margin: 1rem 0; }
-    .donut-legend { display: flex; flex-direction: column; gap: 8px; }
-    .donut-legend span { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #4B5563; }
+    .donut-legend { display: flex; flex-direction: column; gap: 6px; margin-bottom: 1rem; }
+    .dl-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #4B5563; }
     .dl-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .dl-count { margin-left: auto; font-weight: 700; color: #111827; font-size: 13px; }
+
+    /* Analytics breakdown bars */
+    .analytics-breakdown { display: flex; flex-direction: column; gap: 14px; padding-top: 0.5rem; }
+    .breakdown-row { display: flex; align-items: center; gap: 12px; }
+    .breakdown-label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #374151; width: 160px; flex-shrink: 0; }
+    .bd-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .breakdown-bar-wrap { flex: 1; background: #F3F4F6; border-radius: 99px; height: 10px; overflow: hidden; }
+    .breakdown-bar { height: 100%; border-radius: 99px; transition: width 0.6s ease; min-width: 2px; }
+    .breakdown-count { font-size: 13px; font-weight: 700; color: #111827; width: 30px; text-align: right; flex-shrink: 0; }
+    .no-data-msg { text-align: center; color: #9CA3AF; font-size: 13px; padding: 1rem 0; }
+
+    /* Reclamations summary in analytics */
+    .rec-summary { border-top: 1px solid #F3F4F6; padding-top: 1rem; margin-top: 0.5rem; }
+    .rec-sum-title { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 8px; }
+    .rec-sum-row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: #6B7280; padding: 4px 0; }
+    .rec-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+    .rec-badge.pending { background: #FEF3C7; color: #D97706; }
+    .rec-badge.resolved { background: #D1FAE5; color: #059669; }
 
     /* Table controls */
     .table-controls { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
@@ -895,12 +1062,8 @@ export class AdminPanelComponent implements OnInit {
 
   @ViewChild('productFileInput') productFileInput!: ElementRef<HTMLInputElement>;
 
-  analyticsStats = [
-    { label: 'Retours traités', value: '1,284', trend: '+12.5% ce mois', up: true, bg: '#EFF6FF', color: '#1E3A8A', icon: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/>' },
-    { label: 'Temps moyen', value: '1.8j', trend: '-0.4j ce mois', up: true, bg: '#E0F2FE', color: '#0891B2', icon: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>' },
-    { label: "Taux d'approbation", value: '94.7%', trend: '+5.2% ce mois', up: true, bg: '#FCE7F3', color: '#BE185D', icon: '<polyline points="20 6 9 17 4 12"/>' },
-    { label: 'Utilisateurs actifs', value: '0', trend: 'Stable', up: true, bg: '#FEF3C7', color: '#D97706', icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>' },
-  ];
+  // All returns data (loaded by loadReturnsStats)
+  allReturns: any[] = [];
 
   get tabLabel(): string {
     const map: Record<string, string> = { dashboard: 'Dashboard', analytics: 'Analytique', users: 'Utilisateurs', products: 'Produits' };
@@ -981,7 +1144,7 @@ export class AdminPanelComponent implements OnInit {
   }
 
   updateAnalytics(): void {
-    this.analyticsStats[3].value = String(this.getActiveCount());
+    this.cdr.markForCheck();
   }
 
   getActiveCount(): number {
@@ -1262,6 +1425,7 @@ export class AdminPanelComponent implements OnInit {
   loadReturnsStats(): void {
     this.returnsService.getAll().subscribe({
       next: (returns) => {
+        this.allReturns = returns;
         this.totalReturns = returns.length;
         this.returnsInitie = returns.filter((r: any) => r.etatTraitement === 'INITIE' || r.etatTraitement === 'EN_ATTENTE_QUALITE').length;
         this.returnsApprouve = returns.filter((r: any) => r.etatTraitement === 'APPROUVE').length;
@@ -1269,6 +1433,7 @@ export class AdminPanelComponent implements OnInit {
         this.cdr.markForCheck();
       },
       error: () => {
+        this.allReturns = [];
         this.totalReturns = 0;
         this.returnsInitie = 0;
         this.returnsApprouve = 0;
@@ -1276,6 +1441,52 @@ export class AdminPanelComponent implements OnInit {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  // ── Analytics helpers ──────────────────────────────────────────────────────
+  countByReturnStatus(status: string): number {
+    return this.allReturns.filter((r: any) => r.etatTraitement === status).length;
+  }
+
+  getReturnPct(status: string): number {
+    if (this.totalReturns === 0) return 0;
+    return Math.round(this.countByReturnStatus(status) / this.totalReturns * 100);
+  }
+
+  getApprovalRate(): number {
+    if (this.totalReturns === 0) return 0;
+    return Math.round(this.returnsApprouve / this.totalReturns * 100);
+  }
+
+  countByRole(role: string): number {
+    return this.users.filter(u => u.role === role).length;
+  }
+
+  countByReclamationStatus(statut: string): number {
+    return this.reclamations.filter((r: any) => r.statut === statut || r.status === statut.toLowerCase()).length;
+  }
+
+  // Donut chart helpers for user roles
+  getRoleDonutDash(role: string): string {
+    const circumference = 2 * Math.PI * 46; // r=46
+    if (this.users.length === 0) return `0 ${circumference}`;
+    const pct = this.countByRole(role) / this.users.length;
+    const dash = circumference * pct;
+    return `${dash} ${circumference - dash}`;
+  }
+
+  getRoleDonutOffset(role: string): string {
+    const circumference = 2 * Math.PI * 46;
+    const roles = ['ADMIN', 'EMPLOYE_QUALITE', 'CLIENT'];
+    let offset = 0;
+    for (const r of roles) {
+      if (r === role) break;
+      if (this.users.length > 0) {
+        offset += circumference * (this.countByRole(r) / this.users.length);
+      }
+    }
+    // stroke-dashoffset shifts the start: positive offset = clockwise shift
+    return String(circumference - offset);
   }
 
   getReturnStrokeDasharray(status: string): string {

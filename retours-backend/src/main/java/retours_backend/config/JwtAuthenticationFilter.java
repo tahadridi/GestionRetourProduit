@@ -25,11 +25,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) throws ServletException {
         String path = request.getRequestURI();
-        // Skip JWT filter for public endpoints
-        return path.contains("/api/auth/") || 
-               path.contains("/health/") || 
-               path.contains("/swagger-ui/") || 
-               path.contains("/v3/api-docs/");
+        return path.startsWith("/api/auth/")
+            || path.startsWith("/health/")
+            || path.startsWith("/test/")
+            || path.startsWith("/swagger-ui")
+            || path.startsWith("/v3/api-docs")
+            || path.startsWith("/swagger-resources")
+            || path.startsWith("/webjars/");
     }
 
     @Override

@@ -1,5 +1,12 @@
 package retours_backend.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +32,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/returns")
 @RequiredArgsConstructor
+@Tag(name = "Retours produits", description = "Gestion des retours produits")
 public class ProductReturnController {
 
     private final ProductReturnService productReturnService;
@@ -33,9 +41,15 @@ public class ProductReturnController {
     private final NotificationService notificationService;
 
     static class CreateReturnRequest {
+        @NotNull(message = "Le produit est obligatoire")
         private ProductRef produit;
+
+        @NotNull(message = "Le client est obligatoire")
         private ClientRef client;
+
+        @NotBlank(message = "La raison est obligatoire")
         private String raison;
+
         private String imageRetourUrl;
 
         public ProductRef getProduit() { return produit; }
@@ -48,19 +62,26 @@ public class ProductReturnController {
         public void setImageRetourUrl(String imageRetourUrl) { this.imageRetourUrl = imageRetourUrl; }
 
         static class ProductRef {
+            @NotNull(message = "L'ID du produit est obligatoire")
             private Long id;
             public Long getId() { return id; }
             public void setId(Long id) { this.id = id; }
         }
         static class ClientRef {
+            @NotNull(message = "L'ID du client est obligatoire")
             private Long id;
             public Long getId() { return id; }
             public void setId(Long id) { this.id = id; }
         }
     }
 
+    @Operation(summary = "Créer un retour produit")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Retour créé"),
+        @ApiResponse(responseCode = "400", description = "Données invalides")
+    })
     @PostMapping
-    public ResponseEntity<?> createReturn(@RequestBody CreateReturnRequest req) {
+    public ResponseEntity<?> createReturn(@Valid @RequestBody CreateReturnRequest req) {
         if (req.getProduit() == null || req.getProduit().getId() == null)
             return ResponseEntity.badRequest().body("Product ID is required");
         if (req.getClient() == null || req.getClient().getId() == null)
@@ -80,7 +101,6 @@ public class ProductReturnController {
 
         ProductReturn created = productReturnService.createReturn(productReturn);
 
-        // Send notifications to all ADMIN and EMPLOYE_QUALITE users
         String titre = "Nouveau retour: " + product.getNom();
         String message = "Le client " + client.getNom() + " a soumis un retour pour " + product.getNom() + ". Raison: " + req.getRaison();
         userRepository.findAll().stream()
@@ -99,30 +119,39 @@ public class ProductReturnController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(created));
     }
 
+    @Operation(summary = "Lister tous les retours")
     @GetMapping
     public ResponseEntity<List<ProductReturnDTO>> getAllReturns() {
         List<ProductReturnDTO> returns = productReturnService.findAll().stream().map(this::toDTO).collect(Collectors.toList());
         return ResponseEntity.ok(returns);
     }
 
+    @Operation(summary = "Obtenir un retour par ID")
     @GetMapping("/{id}")
     public ResponseEntity<ProductReturnDTO> getReturnById(@PathVariable Long id) {
         ProductReturn productReturn = productReturnService.findById(id);
         return productReturn != null ? ResponseEntity.ok(toDTO(productReturn)) : ResponseEntity.notFound().build();
     }
 
+    @Operation(summary = "Obtenir un retour par numéro")
     @GetMapping("/numero/{numero}")
     public ResponseEntity<ProductReturnDTO> getReturnByNumero(@PathVariable String numero) {
         ProductReturn productReturn = productReturnService.findByNumeroRetour(numero);
         return productReturn != null ? ResponseEntity.ok(toDTO(productReturn)) : ResponseEntity.notFound().build();
     }
 
+    @Operation(summary = "Lister les retours par statut")
     @GetMapping("/status/{status}")
     public ResponseEntity<Page<ProductReturnDTO>> getReturnsByStatus(@PathVariable ReturnStatus status, Pageable pageable) {
         Page<ProductReturnDTO> returns = productReturnService.findByStatus(status, pageable).map(this::toDTO);
         return ResponseEntity.ok(returns);
     }
 
+    @Operation(summary = "Mettre à jour le statut d'un retour")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Statut mis à jour"),
+        @ApiResponse(responseCode = "404", description = "Retour non trouvé")
+    })
     @PutMapping("/{id}/status")
     public ResponseEntity<ProductReturnDTO> updateStatus(@PathVariable Long id, @RequestParam ReturnStatus status) {
         ProductReturn updated = productReturnService.updateStatus(id, status);
@@ -138,6 +167,7 @@ public class ProductReturnController {
         return ResponseEntity.ok(toDTO(updated));
     }
 
+    @Operation(summary = "Supprimer un retour")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteReturn(@PathVariable Long id) {
         productReturnService.deleteReturn(id);

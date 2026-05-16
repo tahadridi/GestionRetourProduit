@@ -54,5 +54,9 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: method
     tags-sorter: alpha
+    disable-swagger-default-url: false
+    try-it-out-enabled: true
   api-docs:
     path: /v3/api-docs
+  packages-to-scan: retours_backend.controller
+  paths-to-match: /api/**

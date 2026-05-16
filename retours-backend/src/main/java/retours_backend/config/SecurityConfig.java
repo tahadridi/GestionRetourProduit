@@ -56,9 +56,23 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // ── Swagger / OpenAPI ──────────────────────────────────────────
+                        .requestMatchers(
+                            "/swagger-ui.html",
+                            "/swagger-ui/**",
+                            "/v3/api-docs",
+                            "/v3/api-docs/**",
+                            "/v3/api-docs.yaml",
+                            "/swagger-resources",
+                            "/swagger-resources/**",
+                            "/webjars/**"
+                        ).permitAll()
+                        // ── Auth ───────────────────────────────────────────────────────
                         .requestMatchers("/api/auth/**").permitAll()
+                        // ── Products ───────────────────────────────────────────────────
                         .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/reviews/**").permitAll()
+                        // ── Other API endpoints ────────────────────────────────────────
                         .requestMatchers("/api/returns/**").permitAll()
                         .requestMatchers("/api/returns").permitAll()
                         .requestMatchers("/api/nonconformities/**").permitAll()
@@ -78,7 +92,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/uploads").authenticated()
                         .requestMatchers("/test/**").permitAll()
                         .requestMatchers("/health/**").permitAll()
-                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider(userService))

@@ -1,5 +1,12 @@
 package retours_backend.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,6 +30,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/reclamations")
 @RequiredArgsConstructor
+@Tag(name = "Réclamations", description = "Gestion des réclamations clients")
 public class ReclamationController {
 
     private final ReclamationRepository reclamationRepository;
@@ -31,13 +39,23 @@ public class ReclamationController {
 
     @Data
     static class CreateReclamationRequest {
+        @NotNull(message = "L'identifiant du client est obligatoire")
         private Long clientId;
+
+        @NotBlank(message = "Le sujet est obligatoire")
         private String sujet;
+
+        @NotBlank(message = "La description est obligatoire")
         private String description;
     }
 
+    @Operation(summary = "Créer une réclamation")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Réclamation créée"),
+        @ApiResponse(responseCode = "400", description = "Données invalides")
+    })
     @PostMapping
-    public ResponseEntity<?> createReclamation(@RequestBody CreateReclamationRequest req) {
+    public ResponseEntity<?> createReclamation(@Valid @RequestBody CreateReclamationRequest req) {
         User client = userRepository.findById(req.getClientId()).orElse(null);
         if (client == null) return ResponseEntity.badRequest().body("Client not found");
 
@@ -47,7 +65,6 @@ public class ReclamationController {
         rec.setDescription(req.getDescription());
         Reclamation saved = reclamationRepository.save(rec);
 
-        // Notify ADMIN and EMPLOYE_QUALITE
         String titre = "Nouvelle réclamation: " + req.getSujet();
         String message = "Le client " + client.getNom() + " a soumis une réclamation: " + req.getDescription();
         userRepository.findAll().stream()
@@ -65,12 +82,14 @@ public class ReclamationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(saved));
     }
 
+    @Operation(summary = "Lister toutes les réclamations")
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<List<Map<String, Object>>> getAllReclamations() {
         return ResponseEntity.ok(reclamationRepository.findAll().stream().map(this::toDTO).collect(Collectors.toList()));
     }
 
+    @Operation(summary = "Lister les réclamations d'un client")
     @GetMapping("/client/{clientId}")
     @Transactional(readOnly = true)
     public ResponseEntity<List<Map<String, Object>>> getClientReclamations(@PathVariable Long clientId) {
@@ -79,6 +98,11 @@ public class ReclamationController {
         return ResponseEntity.ok(reclamationRepository.findByClient(client).stream().map(this::toDTO).collect(Collectors.toList()));
     }
 
+    @Operation(summary = "Mettre à jour le statut d'une réclamation")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Statut mis à jour"),
+        @ApiResponse(responseCode = "404", description = "Réclamation non trouvée")
+    })
     @PutMapping("/{id}/statut")
     public ResponseEntity<?> updateStatut(@PathVariable Long id, @RequestParam String statut, @RequestParam(required = false) String reponse) {
         Reclamation rec = reclamationRepository.findById(id).orElse(null);
@@ -87,7 +111,6 @@ public class ReclamationController {
         if (reponse != null) rec.setReponse(reponse);
         rec.setDateTraitement(LocalDateTime.now());
         Reclamation updated = reclamationRepository.save(rec);
-        // Notify client
         Notification notif = new Notification();
         notif.setUtilisateur(updated.getClient());
         notif.setTitre("Votre réclamation a été traitée");

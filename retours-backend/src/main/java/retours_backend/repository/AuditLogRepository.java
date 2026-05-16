@@ -8,8 +8,10 @@ import retours_backend.entity.User;
 import retours_backend.enumeration.AuditAction;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
+    List<AuditLog> findAllByOrderByDateActionDesc();
     Page<AuditLog> findByUtilisateur(User utilisateur, Pageable pageable);
     Page<AuditLog> findByAction(AuditAction action, Pageable pageable);
     Page<AuditLog> findByEntiteType(String entiteType, Pageable pageable);

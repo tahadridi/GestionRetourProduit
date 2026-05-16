@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef, NgZone } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -22,6 +22,8 @@ interface UserProduct {
   productCode: string;
   serial?: string;
   dateAcquired: string;
+  imageUrl?: string;
+  prix?: number;
 }
 
 interface RetourProduit {
@@ -61,7 +63,7 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
       <button class="nav-item" [class.active]="view === 'mes-produits'" (click)="view = 'mes-produits'">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
         Mes produits
-        <span class="nav-badge">{{ userProducts.length }}</span>
+        <span class="nav-badge">{{ activeUserProducts.length }}</span>
       </button>
       <button class="nav-item" [class.active]="view === 'mes-retours'" (click)="view = 'mes-retours'">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
@@ -99,7 +101,7 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
 
       <div class="kpi-row">
         <div class="kpi-card">
-          <span class="kpi-value">{{ userProducts.length }}</span>
+          <span class="kpi-value">{{ activeUserProducts.length }}</span>
           <span class="kpi-label">Produits enregistrés</span>
         </div>
         <div class="kpi-card">
@@ -134,7 +136,7 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
           </div>
           <div class="action-text">
             <strong>Voir mes produits</strong>
-            <span>{{ userProducts.length }} produit(s) enregistré(s)</span>
+            <span>{{ activeUserProducts.length }} produit(s) enregistré(s)</span>
           </div>
           <svg class="action-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
@@ -195,7 +197,7 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
       <header class="page-header">
         <div>
           <h1>Mes produits</h1>
-          <p class="page-sub">{{ userProducts.length }} produit(s) enregistré(s) sous votre compte</p>
+          <p class="page-sub">{{ activeUserProducts.length }} produit(s) actif(s) sous votre compte</p>
         </div>
         <button class="btn-primary" (click)="showCatalog()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -203,37 +205,68 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
         </button>
       </header>
 
-      <div *ngIf="userProducts.length === 0" class="empty-state">
+      <!-- Search + Sort bar -->
+      <div class="table-toolbar" *ngIf="userProducts.length > 0">
+        <div class="search-input-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" placeholder="Rechercher par nom ou code…" [(ngModel)]="productSearch" />
+        </div>
+        <button class="sort-btn" (click)="productSortDir = productSortDir === 'desc' ? 'asc' : 'desc'">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
+          Date {{ productSortDir === 'desc' ? '↓ Plus récent' : '↑ Plus ancien' }}
+        </button>
+      </div>
+
+      <div *ngIf="activeUserProducts.length === 0 && userProducts.length === 0" class="empty-state">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
         <p>Aucun produit enregistré</p>
         <button class="btn-primary" (click)="showCatalog()">Acquérir mon premier produit</button>
       </div>
 
-      <div class="product-grid" *ngIf="userProducts.length > 0">
-        <div class="product-card" *ngFor="let p of userProducts">
-          <div class="product-card-top">
-            <div class="product-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-            </div>
-            <div>
-              <div class="product-name">{{ p.productName }}</div>
-              <div class="product-code">{{ p.productCode }}</div>
-            </div>
-          </div>
-          <div class="product-meta">
-            <div class="meta-row" *ngIf="p.serial">
-              <span class="meta-label">Numéro de série</span>
-              <span class="meta-val mono">{{ p.serial }}</span>
-            </div>
-            <div class="meta-row">
-              <span class="meta-label">Date d'enregistrement</span>
-              <span class="meta-val">{{ p.dateAcquired | date:'dd MMM yyyy' }}</span>
+      <div *ngIf="activeUserProducts.length === 0 && userProducts.length > 0" class="empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polyline points="20 6 9 17 4 12"/></svg>
+        <p>Tous vos produits ont été retournés et approuvés</p>
+        <button class="btn-primary" (click)="showCatalog()">Acquérir un nouveau produit</button>
+      </div>
+
+      <div class="product-grid" *ngIf="activeUserProducts.length > 0">
+        <div class="product-card" *ngFor="let p of activeUserProducts">
+          <!-- Product image -->
+          <div class="product-card-image"
+               [style.background-image]="p.imageUrl ? 'url(' + p.imageUrl + ')' : 'none'"
+               [class.no-image]="!p.imageUrl">
+            <div *ngIf="!p.imageUrl" class="product-card-placeholder">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
             </div>
           </div>
-          <button class="btn-return" (click)="openReturnFromProduct(p)">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
-            Créer un retour
-          </button>
+          <!-- Card body -->
+          <div class="product-card-body">
+            <div class="product-card-header">
+              <div>
+                <div class="product-name">{{ p.productName }}</div>
+                <div class="product-code">{{ p.productCode }}</div>
+              </div>
+              <div class="product-price" *ngIf="p.prix">{{ p.prix | number:'1.2-2' }} TND</div>
+            </div>
+            <div class="product-meta">
+              <div class="meta-row" *ngIf="p.serial">
+                <span class="meta-label">N° série</span>
+                <span class="meta-val mono">{{ p.serial }}</span>
+              </div>
+              <div class="meta-row">
+                <span class="meta-label">Acheté le</span>
+                <span class="meta-val">{{ p.dateAcquired | date:'dd MMM yyyy' }}</span>
+              </div>
+            </div>
+            <button class="btn-return" (click)="openReturnFromProduct(p)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+              Créer un retour
+            </button>
+            <button class="btn-review" (click)="openReviewModal(p)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              Laisser un avis
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -258,6 +291,18 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
         <button class="tab" [class.active]="retourFilter === 'EN_COURS'" (click)="retourFilter = 'EN_COURS'">En cours <span>{{ countByEtat('EN_COURS') }}</span></button>
         <button class="tab" [class.active]="retourFilter === 'VALIDE'" (click)="retourFilter = 'VALIDE'">Validés <span>{{ countByEtat('VALIDE') }}</span></button>
         <button class="tab" [class.active]="retourFilter === 'REJETE'" (click)="retourFilter = 'REJETE'">Rejetés <span>{{ countByEtat('REJETE') }}</span></button>
+      </div>
+
+      <!-- Search + Sort bar -->
+      <div class="table-toolbar">
+        <div class="search-input-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" placeholder="Rechercher par produit ou raison…" [(ngModel)]="retourSearch" />
+        </div>
+        <button class="sort-btn" (click)="retourSortDir = retourSortDir === 'desc' ? 'asc' : 'desc'">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
+          Date {{ retourSortDir === 'desc' ? '↓ Plus récent' : '↑ Plus ancien' }}
+        </button>
       </div>
 
       <div *ngIf="filteredRetours.length === 0" class="empty-state">
@@ -390,7 +435,8 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
             <!-- Rating -->
             <div class="catalog-rating">
               <span class="catalog-stars">{{ getStars(product.id || 0) }}</span>
-              <span class="catalog-review-count">({{ getReviewCount(product.id || 0) }})</span>
+              <span class="catalog-avg" *ngIf="getReviewCount(product.id || 0) > 0">{{ getAvgRating(product.id || 0) }}</span>
+              <span class="catalog-review-count">({{ getReviewCount(product.id || 0) }} avis)</span>
             </div>
 
             <!-- Description -->
@@ -403,7 +449,7 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
             </div>
 
             <!-- Buy Button -->
-            <button class="catalog-btn-buy" (click)="buyFromCatalog(product)" [disabled]="(product.stockActuel || 0) === 0">
+            <button class="catalog-btn-buy" (click)="openBuyModal(product)" [disabled]="(product.stockActuel || 0) === 0">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
               {{ (product.stockActuel || 0) > 0 ? 'Acheter maintenant' : 'Indisponible' }}
             </button>
@@ -509,6 +555,108 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
       </button>
     </div>
     <div *ngIf="reclamationMsg" class="modal-msg" [class.modal-msg-ok]="reclamationMsg.startsWith('✅')">{{ reclamationMsg }}</div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     MODAL : Confirmer l'achat
+═══════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="buyModalVisible" class="overlay" (click)="!buyLoading && closeBuyModal()">
+  <div class="modal buy-modal" (click)="$event.stopPropagation()">
+
+    <!-- Success state -->
+    <div *ngIf="buySuccess" class="buy-success">
+      <div class="buy-success-icon">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <h3>Achat réussi !</h3>
+      <p><strong>{{ buyModalProduct?.nom }}</strong> a été ajouté à vos produits.</p>
+      <button class="btn-primary" (click)="closeBuyModal()">Voir mes produits</button>
+    </div>
+
+    <!-- Confirm state -->
+    <div *ngIf="!buySuccess">
+      <div class="modal-head">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          Confirmer l'achat
+        </div>
+        <button class="modal-close" (click)="closeBuyModal()" [disabled]="buyLoading">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body" *ngIf="buyModalProduct">
+        <!-- Product preview -->
+        <div class="buy-product-preview">
+          <div class="buy-product-img"
+               [style.background-image]="buyModalProduct.imageUrl ? 'url(' + buyModalProduct.imageUrl + ')' : 'none'"
+               [class.no-img]="!buyModalProduct.imageUrl">
+            <svg *ngIf="!buyModalProduct.imageUrl" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>
+          </div>
+          <div class="buy-product-info">
+            <div class="buy-product-name">{{ buyModalProduct.nom }}</div>
+            <div class="buy-product-code">{{ buyModalProduct.code }}</div>
+            <div class="buy-product-stock">{{ buyModalProduct.stockActuel }} unité(s) disponible(s)</div>
+          </div>
+        </div>
+
+        <div class="buy-price-row">
+          <span class="buy-price-label">Prix total</span>
+          <span class="buy-price-value">{{ (buyModalProduct.prix || 0) | number:'1.2-2' }} TND</span>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn-ghost" (click)="closeBuyModal()" [disabled]="buyLoading">Annuler</button>
+        <button class="btn-primary" (click)="confirmBuy()" [disabled]="buyLoading">
+          <svg *ngIf="!buyLoading" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          {{ buyLoading ? 'Traitement…' : "Confirmer l'achat" }}
+        </button>
+      </div>
+      <div *ngIf="buyMsg" class="modal-msg" [class.modal-msg-ok]="buyMsg.startsWith('✅')">{{ buyMsg }}</div>
+    </div>
+  </div>
+</div>
+<!-- ══════════════════════════════════════════════════════════════════════
+     MODAL : Laisser un avis
+═══════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="reviewModalVisible" class="overlay" (click)="closeReviewModal()">
+  <div class="modal" (click)="$event.stopPropagation()">
+    <div class="modal-head">
+      <div class="modal-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        Laisser un avis — {{ reviewProduct?.productName }}
+      </div>
+      <button class="modal-close" (click)="closeReviewModal()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <!-- Star rating picker -->
+      <div class="field">
+        <label>Note <span class="req">*</span></label>
+        <div class="star-picker">
+          <button *ngFor="let s of [1,2,3,4,5]" class="star-btn" [class.active]="reviewRating >= s"
+                  (click)="reviewRating = s">★</button>
+          <span class="star-label" *ngIf="reviewRating > 0">{{ reviewRating }}/5</span>
+          <span class="star-label muted" *ngIf="reviewRating === 0">Cliquez pour noter</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Commentaire</label>
+        <textarea class="input-field" [(ngModel)]="reviewComment" rows="3"
+                  placeholder="Partagez votre expérience avec ce produit…"></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-ghost" (click)="closeReviewModal()">Annuler</button>
+      <button class="btn-primary" (click)="submitReview()" [disabled]="reviewLoading || reviewRating === 0">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        {{ reviewLoading ? 'Envoi…' : 'Publier l\'avis' }}
+      </button>
+    </div>
+    <div *ngIf="reviewMsg" class="modal-msg" [class.modal-msg-ok]="reviewMsg.startsWith('✅')">{{ reviewMsg }}</div>
   </div>
 </div>
   `,
@@ -769,33 +917,52 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
     /* ── Product grid ───────────────────────────────────────────────── */
     .product-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
     }
     .product-card {
       background: white;
       border: 1px solid #EBEBEB;
-      border-radius: 14px;
-      padding: 1.25rem;
+      border-radius: 16px;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 1rem;
+      transition: transform 0.2s, box-shadow 0.2s;
     }
-    .product-card-top { display: flex; align-items: flex-start; gap: 12px; }
-    .product-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      background: #F0F0EE;
+    .product-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,0.09); }
+
+    /* Image area */
+    .product-card-image {
+      width: 100%;
+      height: 180px;
+      background-size: cover;
+      background-position: center;
+      background-color: #F0F0EE;
+      position: relative;
+    }
+    .product-card-image.no-image { background-color: #F0F0EE; }
+    .product-card-placeholder {
+      width: 100%;
+      height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #555;
-      flex-shrink: 0;
+      color: #BDBDBD;
     }
-    .product-name { font-size: 14.5px; font-weight: 600; color: #111; }
-    .product-code { font-size: 12px; color: #888; font-family: monospace; margin-top: 2px; }
-    .product-meta { display: flex; flex-direction: column; gap: 6px; }
+
+    /* Card body */
+    .product-card-body {
+      padding: 1rem 1.1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      flex: 1;
+    }
+    .product-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .product-price { font-size: 14px; font-weight: 700; color: #111; white-space: nowrap; }
+    .product-name { font-size: 14.5px; font-weight: 600; color: #111; line-height: 1.3; }
+    .product-code { font-size: 11.5px; color: #888; font-family: monospace; margin-top: 2px; }
+    .product-meta { display: flex; flex-direction: column; gap: 5px; }
     .meta-row { display: flex; justify-content: space-between; align-items: center; }
     .meta-label { font-size: 12px; color: #999; }
     .meta-val { font-size: 12.5px; color: #333; font-weight: 500; }
@@ -817,11 +984,45 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
     }
     .btn-return:hover { background: #E1EDFF; }
 
+    .btn-review {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      color: #D97706;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 0.5rem 0.9rem;
+      border-radius: 8px;
+      cursor: pointer;
+      align-self: flex-start;
+      transition: 0.15s;
+    }
+    .btn-review:hover { background: #FEF3C7; }
+
+    /* ── Star picker ────────────────────────────────────────────────── */
+    .star-picker { display: flex; align-items: center; gap: 4px; }
+    .star-btn {
+      background: none;
+      border: none;
+      font-size: 28px;
+      color: #D1D5DB;
+      cursor: pointer;
+      padding: 0;
+      line-height: 1;
+      transition: color 0.1s, transform 0.1s;
+    }
+    .star-btn.active { color: #FBBF24; }
+    .star-btn:hover { transform: scale(1.2); color: #FBBF24; }
+    .star-label { font-size: 13px; font-weight: 600; color: #374151; margin-left: 6px; }
+    .star-label.muted { color: #9CA3AF; font-weight: 400; }
+
     /* ── Retour table ───────────────────────────────────────────────── */
     .filter-tabs {
       display: flex;
       gap: 4px;
-      margin-bottom: 1.25rem;
+      margin-bottom: 1rem;
       background: #EFEFED;
       border-radius: 10px;
       padding: 4px;
@@ -849,6 +1050,45 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
     }
     .tab.active { background: white; color: #111; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     .tab.active span { background: #E8E8E6; }
+
+    /* Search + Sort toolbar */
+    .table-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    .search-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: white;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 10px;
+      padding: 0.55rem 1rem;
+      flex: 1;
+      min-width: 220px;
+      max-width: 380px;
+    }
+    .search-input-wrap svg { color: #9CA3AF; flex-shrink: 0; }
+    .search-input-wrap input { border: none; outline: none; font-size: 13.5px; font-family: inherit; color: #111; width: 100%; background: transparent; }
+    .sort-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0.55rem 1rem;
+      background: white;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #374151;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .sort-btn:hover { border-color: #4F9EFF; color: #4F9EFF; }
 
     .retour-table { background: white; border: 1px solid #EBEBEB; border-radius: 12px; overflow: hidden; }
     .table-head {
@@ -1081,6 +1321,69 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
       font-size: 13px;
     }
     .modal-msg.modal-msg-ok { background: #DCFCE7; color: #166534; }
+
+    /* ── Buy modal ──────────────────────────────────────────────────── */
+    .buy-modal { max-width: 420px; }
+    .buy-product-preview {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      padding: 1rem;
+      background: #F8F7F4;
+      border-radius: 12px;
+      margin-bottom: 1rem;
+    }
+    .buy-product-img {
+      width: 72px;
+      height: 72px;
+      border-radius: 10px;
+      background-size: cover;
+      background-position: center;
+      background-color: #EBEBEB;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #BDBDBD;
+    }
+    .buy-product-img.no-img { background-color: #EBEBEB; }
+    .buy-product-info { display: flex; flex-direction: column; gap: 3px; }
+    .buy-product-name { font-size: 15px; font-weight: 600; color: #111; }
+    .buy-product-code { font-size: 12px; color: #888; font-family: monospace; }
+    .buy-product-stock { font-size: 12px; color: #16A34A; font-weight: 500; margin-top: 2px; }
+    .buy-price-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 1rem;
+      background: #F0FDF4;
+      border-radius: 10px;
+      border: 1px solid #BBF7D0;
+    }
+    .buy-price-label { font-size: 13.5px; color: #374151; font-weight: 500; }
+    .buy-price-value { font-size: 20px; font-weight: 700; color: #111; }
+
+    /* Success state */
+    .buy-success {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      padding: 2rem 1.5rem;
+      text-align: center;
+    }
+    .buy-success-icon {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: #D1FAE5;
+      color: #059669;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .buy-success h3 { font-size: 18px; font-weight: 700; color: #111; }
+    .buy-success p { font-size: 14px; color: #6B7280; }
 
     /* ── Form fields ────────────────────────────────────────────────── */
     .field { display: flex; flex-direction: column; gap: 6px; }
@@ -1329,19 +1632,25 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
     .catalog-rating {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.4rem;
       margin-bottom: 0.75rem;
     }
-    
+
     .catalog-stars {
       color: #fbbf24;
-      font-size: 0.9rem;
-      letter-spacing: 2px;
+      font-size: 0.95rem;
+      letter-spacing: 1px;
     }
-    
-    .catalog-review-count {
+
+    .catalog-avg {
       font-size: 0.85rem;
-      color: #6b7280;
+      font-weight: 700;
+      color: #111;
+    }
+
+    .catalog-review-count {
+      font-size: 0.8rem;
+      color: #9ca3af;
     }
     
     .catalog-product-description {
@@ -1428,14 +1737,18 @@ export class DashboardComponent implements OnInit {
   // ── Returns ──────────────────────────────────────────────────────────
   retours: RetourProduit[] = [];
   retourFilter: string = 'TOUS';
+  retourSearch: string = '';
+  retourSortDir: 'desc' | 'asc' = 'desc';
   selectedRetour: RetourProduit | null = null;
+
+  // ── Products filter/sort ──────────────────────────────────────────────
+  productSearch: string = '';
+  productSortDir: 'desc' | 'asc' = 'desc';
 
   // ── Catalog ──────────────────────────────────────────────────────────
   catalogProducts: ProductDTO[] = [];
   loadingCatalog = false;
   productReviews: Map<number, ProductReview[]> = new Map();
-
-  // ── Acquire modal state (removed) ────────────────────────────────────
 
   // ── Return modal state ────────────────────────────────────────────────
   returnProductId: number | string = '';
@@ -1443,6 +1756,21 @@ export class DashboardComponent implements OnInit {
   returnFile: File | null = null;
   returnLoading = false;
   returnMsg = '';
+
+  // ── Buy confirmation modal ────────────────────────────────────────────
+  buyModalVisible = false;
+  buyModalProduct: any = null;
+  buyLoading = false;
+  buyMsg = '';
+  buySuccess = false;
+
+  // ── Review modal ──────────────────────────────────────────────────────
+  reviewModalVisible = false;
+  reviewProduct: any = null;
+  reviewRating = 0;
+  reviewComment = '';
+  reviewLoading = false;
+  reviewMsg = '';
 
   // ── Reclamation ───────────────────────────────────────────────────────
   reclamationSujet = '';
@@ -1460,7 +1788,6 @@ export class DashboardComponent implements OnInit {
     private purchaseService: PurchaseService,
     private reviewService: ReviewService,
     private cdr: ChangeDetectorRef,
-    private ngZone: NgZone,
     private reclamationService: ReclamationService,
     private router: Router
   ) {}
@@ -1491,9 +1818,48 @@ export class DashboardComponent implements OnInit {
   get validatedCount(): number {
     return this.retours.filter(r => r.etat === 'VALIDE').length;
   }
+
+  // Products that have NOT been approved/returned
+  get activeUserProducts(): UserProduct[] {
+    // Get productIds that have an approved return
+    const approvedReturnProductIds = new Set(
+      this.retours
+        .filter(r => r.etat === 'VALIDE')
+        .map(r => r.userProductId)
+    );
+    let products = this.userProducts.filter(p => !approvedReturnProductIds.has(p.productId));
+    // Apply search
+    if (this.productSearch.trim()) {
+      const q = this.productSearch.toLowerCase();
+      products = products.filter(p =>
+        p.productName.toLowerCase().includes(q) ||
+        p.productCode.toLowerCase().includes(q)
+      );
+    }
+    // Apply sort by date
+    return products.sort((a, b) => {
+      const diff = new Date(a.dateAcquired).getTime() - new Date(b.dateAcquired).getTime();
+      return this.productSortDir === 'desc' ? -diff : diff;
+    });
+  }
+
   get filteredRetours(): RetourProduit[] {
-    if (this.retourFilter === 'TOUS') return this.retours;
-    return this.retours.filter(r => r.etat === this.retourFilter as any);
+    let list = this.retourFilter === 'TOUS'
+      ? this.retours
+      : this.retours.filter(r => r.etat === this.retourFilter as any);
+    // Apply search
+    if (this.retourSearch.trim()) {
+      const q = this.retourSearch.toLowerCase();
+      list = list.filter(r =>
+        r.productName.toLowerCase().includes(q) ||
+        r.description.toLowerCase().includes(q)
+      );
+    }
+    // Apply sort by date
+    return list.sort((a, b) => {
+      const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
+      return this.retourSortDir === 'desc' ? -diff : diff;
+    });
   }
 
   countByEtat(etat: string): number {
@@ -1523,25 +1889,35 @@ export class DashboardComponent implements OnInit {
   // ── Data loading ──────────────────────────────────────────────────────
   loadUserPurchases(): void {
     if (!this.currentUser) return;
-    
     this.purchaseService.getUserPurchases(this.currentUser.id).subscribe({
       next: (purchases) => {
         this.purchases = purchases;
-        // Convert purchases to userProducts format
         this.userProducts = purchases.map(p => ({
           id: p.id,
           productId: p.productId,
           productName: p.productName,
           productCode: p.productCode,
           serial: p.serialNumber,
-          dateAcquired: p.purchaseDate
+          dateAcquired: p.purchaseDate,
+          prix: p.pricePaid
         }));
-        this.cdr.detectChanges();
+        // Load product images from catalog
+        this.productService.getAll().subscribe({
+          next: (catalog) => {
+            this.userProducts = this.userProducts.map(up => {
+              const found = catalog.find(c => c.id === up.productId);
+              return found ? { ...up, imageUrl: found.imageUrl } : up;
+            });
+            this.cdr.markForCheck();
+          },
+          error: () => this.cdr.markForCheck()
+        });
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error('Error loading purchases:', err);
         this.userProducts = [];
-        this.cdr.detectChanges();
+        this.cdr.markForCheck();
       }
     });
   }
@@ -1550,12 +1926,11 @@ export class DashboardComponent implements OnInit {
     if (!this.currentUser) return;
     this.returnsService.getAll().subscribe({
       next: (allReturns: any[]) => {
-        // Filter returns for this client
         const myReturns = allReturns.filter(r => r.clientId === this.currentUser!.id);
         this.retours = myReturns.map(r => ({
           id: r.id,
-          userProductId: r.productId,
-          productName: r.productName || `Produit #${r.productId}`,
+          userProductId: r.productId,   // real productId for matching
+          productName: r.productNom || r.productName || `Produit #${r.productId}`,
           description: r.raison || '',
           photoUrl: r.imageRetourUrl,
           date: r.dateCreation ? r.dateCreation.split('T')[0] : '',
@@ -1563,12 +1938,12 @@ export class DashboardComponent implements OnInit {
           decision: undefined,
           history: []
         }));
-        this.cdr.detectChanges();
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error('Error loading retours:', err);
         this.retours = [];
-        this.cdr.detectChanges();
+        this.cdr.markForCheck();
       }
     });
   }
@@ -1589,72 +1964,135 @@ export class DashboardComponent implements OnInit {
     this.view = 'catalog';
     this.loadCatalog();
   }
-  
+
   loadCatalog(): void {
     this.loadingCatalog = true;
+    this.cdr.markForCheck();
     this.productService.getAll().subscribe({
       next: (products) => {
-        this.ngZone.run(() => {
-          this.catalogProducts = products;
-          this.loadingCatalog = false;
-          products.forEach(p => { if (p.id) this.loadProductReviews(p.id); });
-        });
+        this.catalogProducts = products;
+        this.loadingCatalog = false;
+        this.cdr.markForCheck();
+        // Load reviews for each product
+        products.forEach(p => { if (p.id) this.loadProductReviews(p.id); });
       },
-      error: (err) => {
-        console.error('Error loading catalog:', err);
-        this.ngZone.run(() => {
-          this.catalogProducts = [];
-          this.loadingCatalog = false;
-        });
+      error: () => {
+        this.catalogProducts = [];
+        this.loadingCatalog = false;
+        this.cdr.markForCheck();
       }
     });
   }
-  
+
   loadProductReviews(productId: number): void {
     this.reviewService.getProductReviews(productId).subscribe({
       next: (reviews) => {
         this.productReviews.set(productId, reviews);
-        this.cdr.detectChanges(); // Trigger change detection for reviews
+        this.cdr.markForCheck();
       },
-      error: (err) => {
-        console.error(`Error loading reviews for product ${productId}:`, err);
+      error: () => {
         this.productReviews.set(productId, []);
       }
     });
   }
-  
-  buyFromCatalog(product: ProductDTO): void {
+
+  openBuyModal(product: any): void {
     if (!this.currentUser) {
-      alert('Vous devez être connecté pour acheter');
+      this.buyMsg = '❌ Vous devez être connecté pour acheter.';
       return;
     }
-    
-    if (!product.id) {
-      alert('Produit invalide');
-      return;
+    this.buyModalProduct = product;
+    this.buyModalVisible = true;
+    this.buyLoading = false;
+    this.buyMsg = '';
+    this.buySuccess = false;
+    this.cdr.markForCheck();
+  }
+
+  closeBuyModal(): void {
+    this.buyModalVisible = false;
+    this.buyModalProduct = null;
+    this.buyLoading = false;
+    this.buyMsg = '';
+    if (this.buySuccess) {
+      this.view = 'mes-produits';
     }
-    
-    if (product.stockActuel === 0) {
-      alert('Ce produit n\'est plus en stock');
-      return;
-    }
-    
-    if (!confirm(`Acheter ${product.nom} pour ${product.prix} TND?`)) {
-      return;
-    }
-    
-    this.purchaseService.createPurchase(this.currentUser.id, product.id!, product.prix || 0).subscribe({
-      next: (purchase) => {
-        alert(`Achat réussi! ${product.nom} a été ajouté à vos produits.`);
-        // Reload purchases and catalog
+    this.buySuccess = false;
+    this.cdr.markForCheck();
+  }
+
+  confirmBuy(): void {
+    if (!this.buyModalProduct || !this.currentUser) return;
+    this.buyLoading = true;
+    this.buyMsg = '';
+    this.cdr.markForCheck();
+
+    this.purchaseService.createPurchase(
+      this.currentUser.id,
+      this.buyModalProduct.id,
+      this.buyModalProduct.prix || 0
+    ).subscribe({
+      next: () => {
+        this.buyLoading = false;
+        this.buySuccess = true;
+        this.cdr.markForCheck();
+        // Reload data in background
         this.loadUserPurchases();
         this.loadCatalog();
-        // Go to mes produits
-        this.view = 'mes-produits';
       },
       error: (err) => {
-        console.error('Error creating purchase:', err);
-        alert('Erreur lors de l\'achat. Veuillez réessayer.');
+        this.buyLoading = false;
+        const msg = err?.error?.message || err?.message || 'Erreur lors de l\'achat.';
+        this.buyMsg = '❌ ' + msg;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  // Keep for backward compatibility
+  buyFromCatalog(product: any): void {
+    this.openBuyModal(product);
+  }
+
+  // ── Review modal ──────────────────────────────────────────────────────
+  openReviewModal(p: any): void {
+    this.reviewProduct = p;
+    this.reviewRating = 0;
+    this.reviewComment = '';
+    this.reviewMsg = '';
+    this.reviewLoading = false;
+    this.reviewModalVisible = true;
+    this.cdr.markForCheck();
+  }
+
+  closeReviewModal(): void {
+    this.reviewModalVisible = false;
+    this.reviewProduct = null;
+    this.cdr.markForCheck();
+  }
+
+  submitReview(): void {
+    if (!this.reviewProduct || this.reviewRating === 0 || !this.currentUser) return;
+    this.reviewLoading = true;
+    this.reviewMsg = '';
+    this.cdr.markForCheck();
+
+    this.reviewService.addReview(
+      this.currentUser.id,
+      this.reviewProduct.productId,
+      this.reviewRating,
+      this.reviewComment.trim()
+    ).subscribe({
+      next: () => {
+        this.reviewLoading = false;
+        this.reviewMsg = '✅ Votre avis a été publié avec succès.';
+        this.cdr.markForCheck();
+        setTimeout(() => { this.closeReviewModal(); }, 1500);
+      },
+      error: (err) => {
+        this.reviewLoading = false;
+        this.reviewMsg = '❌ ' + (err?.error?.message || 'Erreur lors de la publication.');
+        this.cdr.markForCheck();
       }
     });
   }
@@ -1662,22 +2100,21 @@ export class DashboardComponent implements OnInit {
   getStars(productId: number): string {
     const reviews = this.productReviews.get(productId) || [];
     if (reviews.length === 0) return '☆☆☆☆☆';
-    
-    const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
-    const fullStars = Math.floor(avgRating);
-    const hasHalfStar = avgRating % 1 >= 0.5;
-    
-    let stars = '';
-    for (let i = 0; i < fullStars; i++) stars += '★';
-    if (hasHalfStar) stars += '★';
-    while (stars.length < 5) stars += '☆';
-    
-    return stars;
+    const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+    const full = Math.floor(avg);
+    const half = avg - full >= 0.5 ? 1 : 0;
+    const empty = 5 - full - half;
+    return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(empty);
   }
-  
-  getReviewCount(productId: number): number {
+
+  getAvgRating(productId: number): number {
     const reviews = this.productReviews.get(productId) || [];
-    return reviews.length;
+    if (reviews.length === 0) return 0;
+    return Math.round((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) * 10) / 10;
+  }
+
+  getReviewCount(productId: number): number {
+    return (this.productReviews.get(productId) || []).length;
   }
 
   // ── Modal control ─────────────────────────────────────────────────────
@@ -1706,18 +2143,16 @@ export class DashboardComponent implements OnInit {
     this.reclamationMsg = '';
     this.reclamationService.create(this.currentUser.id, this.reclamationSujet.trim(), this.reclamationDescription.trim()).subscribe({
       next: () => {
-        this.ngZone.run(() => {
-          this.reclamationMsg = '✅ Réclamation soumise avec succès. Le service qualité vous répondra bientôt.';
-          this.reclamationLoading = false;
-          setTimeout(() => { this.closeModal(); }, 2000);
-        });
+        this.reclamationMsg = '✅ Réclamation soumise avec succès. Le service qualité vous répondra bientôt.';
+        this.reclamationLoading = false;
+        this.cdr.markForCheck();
+        setTimeout(() => { this.closeModal(); }, 2000);
       },
       error: (err) => {
         console.error('Reclamation error:', err);
-        this.ngZone.run(() => {
-          this.reclamationMsg = '❌ Erreur lors de la soumission. Veuillez réessayer.';
-          this.reclamationLoading = false;
-        });
+        this.reclamationMsg = '❌ Erreur lors de la soumission. Veuillez réessayer.';
+        this.reclamationLoading = false;
+        this.cdr.markForCheck();
       }
     });
   }

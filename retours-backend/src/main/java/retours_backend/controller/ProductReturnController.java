@@ -150,21 +150,26 @@ public class ProductReturnController {
     @Operation(summary = "Mettre à jour le statut d'un retour")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Statut mis à jour"),
-        @ApiResponse(responseCode = "404", description = "Retour non trouvé")
+        @ApiResponse(responseCode = "404", description = "Retour non trouvé"),
+        @ApiResponse(responseCode = "409", description = "Statut final — modification impossible")
     })
     @PutMapping("/{id}/status")
-    public ResponseEntity<ProductReturnDTO> updateStatus(@PathVariable Long id, @RequestParam ReturnStatus status) {
-        ProductReturn updated = productReturnService.updateStatus(id, status);
-        if (updated == null) return ResponseEntity.notFound().build();
-        Notification notif = new Notification();
-        notif.setUtilisateur(updated.getClient());
-        notif.setTitre("Statut de votre retour mis à jour");
-        notif.setMessage("Votre retour " + updated.getNumeroRetour() + " est maintenant: " + status.name());
-        notif.setType(NotificationType.INFO);
-        notif.setRetour(updated);
-        notif.setLu(false);
-        notificationService.createNotification(notif);
-        return ResponseEntity.ok(toDTO(updated));
+    public ResponseEntity<?> updateStatus(@PathVariable Long id, @RequestParam ReturnStatus status) {
+        try {
+            ProductReturn updated = productReturnService.updateStatus(id, status);
+            if (updated == null) return ResponseEntity.notFound().build();
+            Notification notif = new Notification();
+            notif.setUtilisateur(updated.getClient());
+            notif.setTitre("Statut de votre retour mis à jour");
+            notif.setMessage("Votre retour " + updated.getNumeroRetour() + " est maintenant: " + status.name());
+            notif.setType(NotificationType.INFO);
+            notif.setRetour(updated);
+            notif.setLu(false);
+            notificationService.createNotification(notif);
+            return ResponseEntity.ok(toDTO(updated));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(e.getMessage());
+        }
     }
 
     @Operation(summary = "Supprimer un retour")

@@ -45,7 +45,7 @@ type ActiveView = 'home' | 'returns' | 'detail';
       <span class="brand-icon">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       </span>
-      <span class="brand-name">QualityPro</span>
+      <span class="brand-name">Quality Dashboard</span>
     </div>
 
     <nav class="sidebar-nav">
@@ -161,11 +161,34 @@ type ActiveView = 'home' | 'returns' | 'detail';
           <h2>Retours récents</h2>
           <button class="link-btn" (click)="goToReturns()">Voir tout →</button>
         </div>
-        <div *ngIf="returns.length === 0" class="empty-state">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
-          <p>Aucun retour disponible</p>
+
+        <!-- Search + Filter + Sort toolbar -->
+        <div class="recent-toolbar">
+          <div class="search-wrap-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" placeholder="Rechercher…"
+                   [value]="homeSearch" (input)="setHomeSearch($any($event.target).value)" />
+          </div>
+          <select class="filter-select" [value]="homeStatusFilter" (change)="setHomeFilter($any($event.target).value)">
+            <option value="TOUS">Tous les statuts</option>
+            <option value="INITIE">Initiés</option>
+            <option value="EN_ATTENTE_QUALITE">En attente qualité</option>
+            <option value="APPROUVE">Approuvés</option>
+            <option value="REJETE">Rejetés</option>
+            <option value="TRAITE">Traités</option>
+          </select>
+          <button class="sort-btn-sm" (click)="toggleHomeSort()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
+            {{ homeSortDir === 'desc' ? '↓ Plus récent' : '↑ Plus ancien' }}
+          </button>
         </div>
-        <div class="recent-table" *ngIf="returns.length > 0">
+
+        <div *ngIf="recentReturns.length === 0" class="empty-state">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+          <p>Aucun retour correspondant</p>
+        </div>
+
+        <div class="recent-table" *ngIf="recentReturns.length > 0">
           <div class="recent-table-head">
             <span>N° Retour</span>
             <span>Produit</span>
@@ -173,9 +196,9 @@ type ActiveView = 'home' | 'returns' | 'detail';
             <span>Statut</span>
             <span>Date</span>
           </div>
-          <div class="recent-table-row" *ngFor="let r of returns.slice(0, 5)" (click)="openDetail(r)">
+          <div class="recent-table-row" *ngFor="let r of recentReturns" (click)="openDetail(r)">
             <span class="td-mono">{{ r.numeroRetour }}</span>
-            <span>{{ r.productNom }}</span>
+            <span class="td-product">{{ r.productNom }}</span>
             <span>{{ r.clientNom }}</span>
             <span class="status-badge" [ngClass]="statusClass(r.etatTraitement)">{{ statusLabel(r.etatTraitement) }}</span>
             <span class="td-date">{{ r.dateCreation | date:'dd/MM/yyyy' }}</span>
@@ -189,7 +212,7 @@ type ActiveView = 'home' | 'returns' | 'detail';
       <header class="page-header">
         <div>
           <h1>Retours produits</h1>
-          <p class="page-sub">{{ filteredReturns.length }} retour(s) affiché(s)</p>
+          <p class="page-sub">{{ activeReturns.length }} actif(s) · {{ historyReturns.length }} traité(s)</p>
         </div>
         <button class="btn-primary" (click)="loadReturns()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-4.43"/></svg>
@@ -197,25 +220,16 @@ type ActiveView = 'home' | 'returns' | 'detail';
         </button>
       </header>
 
-      <!-- Filter tabs -->
-      <div class="filter-tabs">
-        <button class="tab" [class.active]="statusFilter === 'TOUS'" (click)="setFilter('TOUS')">
-          Tous <span class="tab-count">{{ returns.length }}</span>
-        </button>
-        <button class="tab" [class.active]="statusFilter === 'INITIE'" (click)="setFilter('INITIE')">
-          Initiés <span class="tab-count">{{ countByStatus('INITIE') }}</span>
-        </button>
-        <button class="tab" [class.active]="statusFilter === 'EN_ATTENTE_QUALITE'" (click)="setFilter('EN_ATTENTE_QUALITE')">
-          En attente qualité <span class="tab-count">{{ countByStatus('EN_ATTENTE_QUALITE') }}</span>
-        </button>
-        <button class="tab" [class.active]="statusFilter === 'APPROUVE'" (click)="setFilter('APPROUVE')">
-          Approuvés <span class="tab-count">{{ countByStatus('APPROUVE') }}</span>
-        </button>
-        <button class="tab" [class.active]="statusFilter === 'REJETE'" (click)="setFilter('REJETE')">
-          Rejetés <span class="tab-count">{{ countByStatus('REJETE') }}</span>
-        </button>
-        <button class="tab" [class.active]="statusFilter === 'TRAITE'" (click)="setFilter('TRAITE')">
-          Traités <span class="tab-count">{{ countByStatus('TRAITE') }}</span>
+      <!-- Search + Sort toolbar -->
+      <div class="returns-toolbar">
+        <div class="search-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" placeholder="Rechercher par N°, produit, client, raison…"
+                 [value]="searchTerm" (input)="setSearch($any($event.target).value)" />
+        </div>
+        <button class="sort-btn" (click)="toggleSort()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
+          Date {{ sortDir === 'desc' ? '↓ Plus récent' : '↑ Plus ancien' }}
         </button>
       </div>
 
@@ -225,41 +239,102 @@ type ActiveView = 'home' | 'returns' | 'detail';
         {{ error }}
       </div>
 
-      <!-- Empty -->
-      <div *ngIf="filteredReturns.length === 0 && !error" class="empty-state">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
-        <p>Aucun retour dans cette catégorie</p>
+      <!-- ── ACTIVE RETURNS ─────────────────────────────────────────── -->
+      <div class="section-block">
+        <div class="section-block-head">
+          <div class="section-block-title">
+            <span class="section-dot active-dot"></span>
+            À traiter
+            <span class="section-count">{{ activeReturns.length }}</span>
+          </div>
+        </div>
+
+        <div *ngIf="activeReturns.length === 0 && !error" class="empty-state-sm">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polyline points="20 6 9 17 4 12"/></svg>
+          <p>Aucun retour en attente de traitement</p>
+        </div>
+
+        <div class="returns-table" *ngIf="activeReturns.length > 0">
+          <div class="table-head">
+            <span>N° Retour</span>
+            <span>Produit</span>
+            <span>Client</span>
+            <span>Raison</span>
+            <span>Statut</span>
+            <span>Date</span>
+            <span>Actions</span>
+          </div>
+          <div class="table-row" *ngFor="let r of activeReturns" (click)="openDetail(r)">
+            <span class="td-mono">{{ r.numeroRetour }}</span>
+            <span class="td-product">{{ r.productNom }}</span>
+            <span class="td-client">{{ r.clientNom }}</span>
+            <span class="td-raison">{{ r.raison | slice:0:45 }}{{ r.raison.length > 45 ? '…' : '' }}</span>
+            <span class="status-badge" [ngClass]="statusClass(r.etatTraitement)">{{ statusLabel(r.etatTraitement) }}</span>
+            <span class="td-date">{{ r.dateCreation | date:'dd/MM/yy' }}</span>
+            <span class="td-actions" (click)="$event.stopPropagation()">
+              <button class="icon-btn green" title="Approuver" (click)="updateStatus(r, 'APPROUVE')"
+                      [disabled]="isFinal(r.etatTraitement)" [class.locked]="isFinal(r.etatTraitement)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              <button class="icon-btn red" title="Rejeter" (click)="updateStatus(r, 'REJETE')"
+                      [disabled]="isFinal(r.etatTraitement)" [class.locked]="isFinal(r.etatTraitement)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+              <button class="icon-btn blue" title="Voir détail" (click)="openDetail(r)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </span>
+          </div>
+        </div>
       </div>
 
-      <!-- Table -->
-      <div class="returns-table" *ngIf="filteredReturns.length > 0">
-        <div class="table-head">
-          <span>N° Retour</span>
-          <span>Produit</span>
-          <span>Client</span>
-          <span>Raison</span>
-          <span>Statut</span>
-          <span>Date</span>
-          <span>Actions</span>
+      <!-- ── HISTORY ────────────────────────────────────────────────── -->
+      <div class="section-block" style="margin-top:1.5rem">
+        <div class="section-block-head clickable" (click)="historyExpanded = !historyExpanded">
+          <div class="section-block-title">
+            <span class="section-dot history-dot"></span>
+            Historique
+            <span class="section-count">{{ historyReturns.length }}</span>
+          </div>
+          <button class="collapse-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 [style.transform]="historyExpanded ? 'rotate(180deg)' : 'rotate(0deg)'"
+                 style="transition:transform 0.2s">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+            {{ historyExpanded ? 'Réduire' : 'Afficher' }}
+          </button>
         </div>
-        <div class="table-row" *ngFor="let r of filteredReturns" (click)="openDetail(r)">
-          <span class="td-mono">{{ r.numeroRetour }}</span>
-          <span class="td-product">{{ r.productNom }}</span>
-          <span>{{ r.clientNom }}</span>
-          <span class="td-raison">{{ r.raison | slice:0:40 }}{{ r.raison.length > 40 ? '…' : '' }}</span>
-          <span class="status-badge" [ngClass]="statusClass(r.etatTraitement)">{{ statusLabel(r.etatTraitement) }}</span>
-          <span class="td-date">{{ r.dateCreation | date:'dd/MM/yy' }}</span>
-          <span class="td-actions" (click)="$event.stopPropagation()">
-            <button class="icon-btn green" title="Approuver" (click)="updateStatus(r, 'APPROUVE')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            </button>
-            <button class="icon-btn red" title="Rejeter" (click)="updateStatus(r, 'REJETE')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-            <button class="icon-btn blue" title="Voir détail" (click)="openDetail(r)">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </span>
+
+        <div *ngIf="historyExpanded">
+          <div *ngIf="historyReturns.length === 0" class="empty-state-sm">
+            <p>Aucun retour traité</p>
+          </div>
+
+          <div class="returns-table history-table" *ngIf="historyReturns.length > 0">
+            <div class="table-head">
+              <span>N° Retour</span>
+              <span>Produit</span>
+              <span>Client</span>
+              <span>Raison</span>
+              <span>Décision</span>
+              <span>Date</span>
+              <span>Détail</span>
+            </div>
+            <div class="table-row history-row" *ngFor="let r of historyReturns" (click)="openDetail(r)">
+              <span class="td-mono">{{ r.numeroRetour }}</span>
+              <span class="td-product">{{ r.productNom }}</span>
+              <span class="td-client">{{ r.clientNom }}</span>
+              <span class="td-raison">{{ r.raison | slice:0:45 }}{{ r.raison.length > 45 ? '…' : '' }}</span>
+              <span class="status-badge" [ngClass]="statusClass(r.etatTraitement)">{{ statusLabel(r.etatTraitement) }}</span>
+              <span class="td-date">{{ r.dateCreation | date:'dd/MM/yy' }}</span>
+              <span class="td-actions" (click)="$event.stopPropagation()">
+                <button class="icon-btn blue" title="Voir détail" (click)="openDetail(r)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -327,16 +402,24 @@ type ActiveView = 'home' | 'returns' | 'detail';
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               Actions
             </div>
+            <!-- Lock notice when already finalized -->
+            <div *ngIf="isFinal(selectedReturn.etatTraitement)" class="final-notice">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              Ce retour est <strong>{{ statusLabel(selectedReturn.etatTraitement) }}</strong> — aucune modification possible.
+            </div>
             <div class="action-buttons">
-              <button class="btn-action green" (click)="updateStatus(selectedReturn, 'APPROUVE')" [disabled]="actionLoading">
+              <button class="btn-action green" (click)="updateStatus(selectedReturn, 'APPROUVE')"
+                      [disabled]="actionLoading || isFinal(selectedReturn.etatTraitement)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                 Valider
               </button>
-              <button class="btn-action red" (click)="updateStatus(selectedReturn, 'REJETE')" [disabled]="actionLoading">
+              <button class="btn-action red" (click)="updateStatus(selectedReturn, 'REJETE')"
+                      [disabled]="actionLoading || isFinal(selectedReturn.etatTraitement)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 Rejeter
               </button>
-              <button class="btn-action orange" (click)="updateStatus(selectedReturn, 'EN_ATTENTE_QUALITE')" [disabled]="actionLoading">
+              <button class="btn-action orange" (click)="updateStatus(selectedReturn, 'EN_ATTENTE_QUALITE')"
+                      [disabled]="actionLoading || isFinal(selectedReturn.etatTraitement)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 En cours
               </button>
@@ -712,7 +795,7 @@ type ActiveView = 'home' | 'returns' | 'detail';
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 1rem;
+      margin-bottom: 0.75rem;
     }
     .section-head h2 { font-size: 16px; font-weight: 600; color: #111827; margin: 0; }
     .link-btn {
@@ -725,6 +808,57 @@ type ActiveView = 'home' | 'returns' | 'detail';
     }
     .link-btn:hover { text-decoration: underline; }
 
+    /* Recent toolbar */
+    .recent-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 0.85rem;
+      flex-wrap: wrap;
+    }
+    .search-wrap-sm {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: white;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 9px;
+      padding: 0.5rem 0.85rem;
+      flex: 1;
+      min-width: 180px;
+      max-width: 300px;
+    }
+    .search-wrap-sm svg { color: #9CA3AF; flex-shrink: 0; }
+    .search-wrap-sm input { border: none; outline: none; font-size: 13px; font-family: inherit; color: #111827; width: 100%; background: transparent; }
+    .filter-select {
+      padding: 0.5rem 0.75rem;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 9px;
+      font-size: 13px;
+      font-family: inherit;
+      color: #374151;
+      background: white;
+      cursor: pointer;
+      outline: none;
+    }
+    .filter-select:focus { border-color: #3B82F6; }
+    .sort-btn-sm {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0.5rem 0.85rem;
+      background: white;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #374151;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .sort-btn-sm:hover { border-color: #3B82F6; color: #3B82F6; }
+
     /* ── Tables ─────────────────────────────────────────────────────── */
     .recent-table, .returns-table {
       background: white;
@@ -733,6 +867,10 @@ type ActiveView = 'home' | 'returns' | 'detail';
       overflow: hidden;
       box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
+    .history-table { opacity: 0.85; }
+    .history-row { background: #FAFAFA; }
+    .history-row:hover { background: #F0F7FF !important; }
+
     .recent-table-head, .table-head {
       display: grid;
       padding: 0.75rem 1.25rem;
@@ -745,7 +883,7 @@ type ActiveView = 'home' | 'returns' | 'detail';
       letter-spacing: 0.5px;
     }
     .recent-table-head { grid-template-columns: 1.5fr 2fr 2fr 1.5fr 1.2fr; }
-    .table-head { grid-template-columns: 1.5fr 2fr 1.5fr 2fr 1.5fr 1.2fr 1.2fr; }
+    .table-head { grid-template-columns: 1.4fr 1.6fr 1.2fr 2fr 1.4fr 1fr 1fr; }
     .recent-table-row, .table-row {
       display: grid;
       padding: 0.85rem 1.25rem;
@@ -757,14 +895,114 @@ type ActiveView = 'home' | 'returns' | 'detail';
       transition: background 0.1s;
     }
     .recent-table-row { grid-template-columns: 1.5fr 2fr 2fr 1.5fr 1.2fr; }
-    .table-row { grid-template-columns: 1.5fr 2fr 1.5fr 2fr 1.5fr 1.2fr 1.2fr; }
+    .table-row { grid-template-columns: 1.4fr 1.6fr 1.2fr 2fr 1.4fr 1fr 1fr; }
     .recent-table-row:last-child, .table-row:last-child { border-bottom: none; }
     .recent-table-row:hover, .table-row:hover { background: #F0F7FF; }
-    .td-mono { font-family: 'Courier New', monospace; font-size: 12.5px; color: #6B7280; }
+    .td-mono { font-family: 'Courier New', monospace; font-size: 11.5px; color: #6B7280; }
     .td-product { font-weight: 600; color: #111827; }
-    .td-raison { color: #6B7280; }
+    .td-client { color: #374151; }
+    .td-raison { color: #6B7280; font-size: 13px; }
     .td-date { color: #9CA3AF; font-size: 12.5px; }
     .td-actions { display: flex; gap: 6px; align-items: center; }
+
+    /* ── Returns toolbar ────────────────────────────────────────────── */
+    .returns-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: white;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 10px;
+      padding: 0.6rem 1rem;
+      flex: 1;
+      min-width: 260px;
+      max-width: 440px;
+    }
+    .search-wrap svg { color: #9CA3AF; flex-shrink: 0; }
+    .search-wrap input { border: none; outline: none; font-size: 13.5px; font-family: inherit; color: #111827; width: 100%; background: transparent; }
+    .sort-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0.6rem 1rem;
+      background: white;
+      border: 1.5px solid #E5E7EB;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #374151;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .sort-btn:hover { border-color: #3B82F6; color: #3B82F6; }
+
+    /* ── Section blocks ─────────────────────────────────────────────── */
+    .section-block { }
+    .section-block-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+    }
+    .section-block-head.clickable { cursor: pointer; }
+    .section-block-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #111827;
+    }
+    .section-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .active-dot { background: #F59E0B; }
+    .history-dot { background: #9CA3AF; }
+    .section-count {
+      background: #F3F4F6;
+      color: #6B7280;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 20px;
+    }
+    .collapse-btn {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: none;
+      border: 1px solid #E5E7EB;
+      border-radius: 8px;
+      padding: 0.35rem 0.75rem;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #6B7280;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .collapse-btn:hover { border-color: #3B82F6; color: #3B82F6; }
+    .empty-state-sm {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 1.25rem 1.5rem;
+      background: white;
+      border: 1px solid #E5E7EB;
+      border-radius: 14px;
+      color: #9CA3AF;
+      font-size: 13.5px;
+    }
 
     /* ── Icon buttons ───────────────────────────────────────────────── */
     .icon-btn {
@@ -779,11 +1017,16 @@ type ActiveView = 'home' | 'returns' | 'detail';
       transition: all 0.15s;
     }
     .icon-btn.green { background: #D1FAE5; color: #059669; }
-    .icon-btn.green:hover { background: #059669; color: white; }
+    .icon-btn.green:hover:not(:disabled) { background: #059669; color: white; }
     .icon-btn.red { background: #FEE2E2; color: #DC2626; }
-    .icon-btn.red:hover { background: #DC2626; color: white; }
+    .icon-btn.red:hover:not(:disabled) { background: #DC2626; color: white; }
     .icon-btn.blue { background: #DBEAFE; color: #3B82F6; }
-    .icon-btn.blue:hover { background: #3B82F6; color: white; }
+    .icon-btn.blue:hover:not(:disabled) { background: #3B82F6; color: white; }
+    .icon-btn:disabled, .icon-btn.locked {
+      opacity: 0.35;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
 
     /* ── Status badges ──────────────────────────────────────────────── */
     .status-badge {
@@ -966,13 +1209,28 @@ type ActiveView = 'home' | 'returns' | 'detail';
       cursor: pointer;
       transition: all 0.15s;
     }
-    .btn-action:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-action:disabled { opacity: 0.35; cursor: not-allowed; }
     .btn-action.green { background: #D1FAE5; color: #059669; }
     .btn-action.green:hover:not(:disabled) { background: #059669; color: white; }
     .btn-action.red { background: #FEE2E2; color: #DC2626; }
     .btn-action.red:hover:not(:disabled) { background: #DC2626; color: white; }
     .btn-action.orange { background: #FEF3C7; color: #D97706; }
     .btn-action.orange:hover:not(:disabled) { background: #D97706; color: white; }
+
+    /* Final status notice */
+    .final-notice {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0.65rem 1rem;
+      background: #F9FAFB;
+      border: 1px solid #E5E7EB;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #6B7280;
+      margin-bottom: 0.75rem;
+    }
+    .final-notice strong { color: #374151; }
     .action-msg {
       margin-top: 0.75rem;
       padding: 0.6rem 1rem;
@@ -1072,9 +1330,20 @@ export class ReturnsListComponent implements OnInit {
 
   returns: ProductReturnDTO[] = [];
   statusFilter = 'TOUS';
+  searchTerm = '';
+  sortDir: 'desc' | 'asc' = 'desc';
+  historyExpanded = false;
+
+  // Home view search/filter/sort
+  homeSearch = '';
+  homeStatusFilter = 'TOUS';
+  homeSortDir: 'desc' | 'asc' = 'desc';
 
   // Cached computed values to prevent constant recalculation
   filteredReturns: ProductReturnDTO[] = [];
+  activeReturns: ProductReturnDTO[] = [];
+  historyReturns: ProductReturnDTO[] = [];
+  recentReturns: ProductReturnDTO[] = [];
   pendingCount = 0;
   approvedCount = 0;
   rejectedCount = 0;
@@ -1119,14 +1388,57 @@ export class ReturnsListComponent implements OnInit {
 
   // Update cached computed values
   private updateComputedValues(): void {
-    // Update filtered returns
+    const ACTIVE_STATUSES = ['INITIE', 'EN_ATTENTE_QUALITE'];
+    const HISTORY_STATUSES = ['APPROUVE', 'REJETE', 'TRAITE'];
+
+    // ── Returns list page ──────────────────────────────────────────────
+    const q = this.searchTerm.trim().toLowerCase();
+    let base = q
+      ? this.returns.filter(r =>
+          r.numeroRetour.toLowerCase().includes(q) ||
+          r.productNom.toLowerCase().includes(q) ||
+          r.clientNom.toLowerCase().includes(q) ||
+          r.raison.toLowerCase().includes(q)
+        )
+      : this.returns;
+
+    base = [...base].sort((a, b) => {
+      const diff = new Date(a.dateCreation).getTime() - new Date(b.dateCreation).getTime();
+      return this.sortDir === 'desc' ? -diff : diff;
+    });
+
+    this.activeReturns = base.filter(r => ACTIVE_STATUSES.includes(r.etatTraitement));
+    this.historyReturns = base.filter(r => HISTORY_STATUSES.includes(r.etatTraitement));
+
     if (this.statusFilter === 'TOUS') {
-      this.filteredReturns = this.returns;
+      this.filteredReturns = base;
     } else {
-      this.filteredReturns = this.returns.filter(r => r.etatTraitement === this.statusFilter);
+      this.filteredReturns = base.filter(r => r.etatTraitement === this.statusFilter);
     }
 
-    // Update counts
+    // ── Home page recent returns ───────────────────────────────────────
+    const hq = this.homeSearch.trim().toLowerCase();
+    let homeBase = hq
+      ? this.returns.filter(r =>
+          r.numeroRetour.toLowerCase().includes(hq) ||
+          r.productNom.toLowerCase().includes(hq) ||
+          r.clientNom.toLowerCase().includes(hq) ||
+          r.raison.toLowerCase().includes(hq)
+        )
+      : this.returns;
+
+    if (this.homeStatusFilter !== 'TOUS') {
+      homeBase = homeBase.filter(r => r.etatTraitement === this.homeStatusFilter);
+    }
+
+    homeBase = [...homeBase].sort((a, b) => {
+      const diff = new Date(a.dateCreation).getTime() - new Date(b.dateCreation).getTime();
+      return this.homeSortDir === 'desc' ? -diff : diff;
+    });
+
+    this.recentReturns = homeBase.slice(0, 8);
+
+    // ── Counts ─────────────────────────────────────────────────────────
     this.pendingCount = this.returns.filter(r =>
       r.etatTraitement === 'INITIE' || r.etatTraitement === 'EN_ATTENTE_QUALITE'
     ).length;
@@ -1138,6 +1450,10 @@ export class ReturnsListComponent implements OnInit {
     return this.returns.filter(r => r.etatTraitement === status).length;
   }
 
+  isFinal(status: string): boolean {
+    return status === 'APPROUVE' || status === 'REJETE';
+  }
+
   // ── Navigation ─────────────────────────────────────────────────────────────
   goToReturns(): void {
     this.view = 'returns';
@@ -1146,6 +1462,36 @@ export class ReturnsListComponent implements OnInit {
 
   setFilter(filter: string): void {
     this.statusFilter = filter;
+    this.updateComputedValues();
+    this.cdr.markForCheck();
+  }
+
+  setSearch(term: string): void {
+    this.searchTerm = term;
+    this.updateComputedValues();
+    this.cdr.markForCheck();
+  }
+
+  toggleSort(): void {
+    this.sortDir = this.sortDir === 'desc' ? 'asc' : 'desc';
+    this.updateComputedValues();
+    this.cdr.markForCheck();
+  }
+
+  setHomeSearch(term: string): void {
+    this.homeSearch = term;
+    this.updateComputedValues();
+    this.cdr.markForCheck();
+  }
+
+  setHomeFilter(filter: string): void {
+    this.homeStatusFilter = filter;
+    this.updateComputedValues();
+    this.cdr.markForCheck();
+  }
+
+  toggleHomeSort(): void {
+    this.homeSortDir = this.homeSortDir === 'desc' ? 'asc' : 'desc';
     this.updateComputedValues();
     this.cdr.markForCheck();
   }

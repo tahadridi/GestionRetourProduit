@@ -12,6 +12,7 @@ import { ReclamationService, ReclamationDTO } from '../../services/reclamation.s
 import { NotificationService, NotificationDTO } from '../../services/notification.service';
 import { CalendarEventService, CalendarEventDTO } from '../../services/calendar-event.service';
 import { ReturnsService } from '../../services/returns.service';
+import { ReviewService, ProductReview } from '../../services/review.service';
 import { User } from '../../models';
 
 @Component({
@@ -32,7 +33,7 @@ import { User } from '../../models';
           <path d="M2 12l10 5 10-5" stroke="#3B82F6" stroke-width="2" fill="none"/>
         </svg>
       </div>
-      <span class="sb-logo-text" *ngIf="!sidebarCollapsed">AdminPro</span>
+      <span class="sb-logo-text" *ngIf="!sidebarCollapsed"> Admin Dashboard</span>
       <button class="sb-collapse-btn" (click)="sidebarCollapsed = !sidebarCollapsed">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline *ngIf="!sidebarCollapsed" points="15 18 9 12 15 6"/>
@@ -461,7 +462,7 @@ import { User } from '../../models';
         <div class="catalog-product-card" *ngFor="let product of products">
           <div class="catalog-badge-container"><span *ngIf="product.stockActuel <= 5 && product.stockActuel > 0" class="catalog-badge sale">-20%</span><span *ngIf="product.stockActuel === 0" class="catalog-badge out">Épuisé</span></div>
           <div class="catalog-product-image" [style.background]="product.imageUrl ? 'url(' + product.imageUrl + ') center/cover' : '#F3F4F6'"></div>
-          <div class="catalog-product-info"><div class="catalog-price-row"><span class="catalog-price">{{ product.prix | number:'1.2-2' }} TND</span><span class="catalog-old-price" *ngIf="product.stockActuel <= 5 && product.stockActuel > 0">{{ (product.prix * 1.2) | number:'1.2-2' }} TND</span></div><h3 class="catalog-product-name">{{ product.nom }}</h3><div class="catalog-rating"><span class="catalog-stars">★★★★★</span><span class="catalog-review-count">({{ getRandomReviews(product.id) }})</span></div><p class="catalog-product-description">{{ product.description || 'Aucune description' }}</p><div class="catalog-stock" [class.low]="product.stockActuel < 10"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>{{ product.stockActuel }} unités</div><div class="catalog-actions"><button class="catalog-btn-edit" (click)="editProduct(product.id)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Modifier</button><button class="catalog-btn-delete" (click)="deleteProduct(product.id)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Supprimer</button></div></div>
+          <div class="catalog-product-info"><div class="catalog-price-row"><span class="catalog-price">{{ product.prix | number:'1.2-2' }} TND</span><span class="catalog-old-price" *ngIf="product.stockActuel <= 5 && product.stockActuel > 0">{{ (product.prix * 1.2) | number:'1.2-2' }} TND</span></div><h3 class="catalog-product-name">{{ product.nom }}</h3><div class="catalog-rating"><span class="catalog-stars">{{ getProductStars(product.id) }}</span><span class="catalog-avg" *ngIf="getProductReviewCount(product.id) > 0">{{ getProductAvgRating(product.id) }}</span><span class="catalog-review-count">({{ getProductReviewCount(product.id) }} avis)</span></div><p class="catalog-product-description">{{ product.description || 'Aucune description' }}</p><div class="catalog-stock" [class.low]="product.stockActuel < 10"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>{{ product.stockActuel }} unités</div><div class="catalog-actions"><button class="catalog-btn-edit" (click)="editProduct(product.id)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Modifier</button><button class="catalog-btn-delete" (click)="deleteProduct(product.id)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Supprimer</button></div></div>
         </div>
       </div>
 
@@ -884,6 +885,7 @@ import { User } from '../../models';
     .catalog-product-name { font-size: 1.1rem; font-weight: 600; color: #111827; margin: 0 0 0.5rem 0; }
     .catalog-rating { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
     .catalog-stars { color: #FBBF24; font-size: 0.9rem; letter-spacing: 2px; }
+    .catalog-avg { font-size: 0.85rem; font-weight: 700; color: #111827; }
     .catalog-review-count { font-size: 0.85rem; color: #6B7280; }
     .catalog-product-description { color: #6B7280; font-size: 0.9rem; line-height: 1.5; margin-bottom: 1rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .catalog-stock { display: inline-flex; align-items: center; gap: 5px; background: #F0FDF4; color: #16A34A; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; margin-bottom: 1rem; }
@@ -994,6 +996,43 @@ import { User } from '../../models';
     .reclamation-actions { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #E5E7EB; display: flex; gap: 0.75rem; }
     .empty-state { text-align: center; padding: 3rem; color: #9CA3AF; }
 
+    /* ── Audit Logs ──────────────────────────────────────────────────── */
+    .logs-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 1.25rem; flex-wrap: wrap; }
+    .logs-search { display: flex; align-items: center; gap: 8px; background: white; border: 1.5px solid #E5E7EB; border-radius: 10px; padding: 0.6rem 1rem; flex: 1; min-width: 260px; }
+    .logs-search svg { color: #9CA3AF; flex-shrink: 0; }
+    .logs-search input { border: none; outline: none; font-size: 13.5px; font-family: inherit; color: #111827; width: 100%; background: transparent; }
+    .logs-filter-select { padding: 0.6rem 0.9rem; border: 1.5px solid #E5E7EB; border-radius: 10px; font-size: 13px; font-family: inherit; color: #374151; background: white; cursor: pointer; outline: none; }
+    .logs-filter-select:focus { border-color: #1E3A8A; }
+
+    .logs-table { background: white; border-radius: 14px; border: 1px solid #E5E7EB; overflow: hidden; }
+    .logs-head { display: grid; grid-template-columns: 130px 160px 100px 130px 1fr 100px; padding: 0.7rem 1.25rem; background: #F9FAFB; border-bottom: 1px solid #E5E7EB; font-size: 11px; font-weight: 700; color: #6B7280; text-transform: uppercase; letter-spacing: 0.5px; }
+    .logs-row { display: grid; grid-template-columns: 130px 160px 100px 130px 1fr 100px; padding: 0.8rem 1.25rem; border-bottom: 1px solid #F3F4F6; font-size: 13px; color: #374151; align-items: center; transition: background 0.1s; }
+    .logs-row:last-child { border-bottom: none; }
+    .logs-row:hover { background: #F8FAFF; }
+
+    .log-date { font-family: monospace; font-size: 12px; color: #6B7280; }
+    .log-user { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+    .log-avatar { width: 26px; height: 26px; border-radius: 50%; background: #1E3A8A; color: white; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+    .log-desc { font-size: 12.5px; color: #374151; }
+    .log-ip { font-family: monospace; font-size: 11.5px; color: #9CA3AF; }
+
+    .log-action-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+    .log-action-login    { background: #D1FAE5; color: #059669; }
+    .log-action-logout   { background: #F3F4F6; color: #6B7280; }
+    .log-action-approved { background: #D1FAE5; color: #059669; }
+    .log-action-rejected { background: #FEE2E2; color: #DC2626; }
+    .log-action-created  { background: #DBEAFE; color: #1E3A8A; }
+    .log-action-encours  { background: #FEF3C7; color: #D97706; }
+    .log-action-delete   { background: #FEE2E2; color: #DC2626; }
+    .log-action-default  { background: #F3F4F6; color: #6B7280; }
+
+    .log-role-badge { display: inline-flex; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+    .log-role-admin   { background: #EFF6FF; color: #1E3A8A; }
+    .log-role-qualite { background: #FEF3C7; color: #D97706; }
+    .log-role-client  { background: #F0FDF4; color: #059669; }
+
+    .logs-count { margin-top: 0.75rem; font-size: 12.5px; color: #9CA3AF; text-align: right; }
+
     /* Responsive */
     @media (max-width: 1200px) {
       .grid-welcome { grid-template-columns: 1fr 1fr; }
@@ -1060,6 +1099,9 @@ export class AdminPanelComponent implements OnInit {
   returnsApprouve = 0;
   returnsRejete = 0;
 
+  // Product reviews (real data)
+  productReviews: Map<number, ProductReview[]> = new Map();
+
   @ViewChild('productFileInput') productFileInput!: ElementRef<HTMLInputElement>;
 
   // All returns data (loaded by loadReturnsStats)
@@ -1081,7 +1123,9 @@ export class AdminPanelComponent implements OnInit {
     private reclamationService: ReclamationService,
     private notificationService: NotificationService,
     private calendarEventService: CalendarEventService,
-    private returnsService: ReturnsService
+    private returnsService: ReturnsService,
+    private http: HttpClient,
+    private reviewService: ReviewService
   ) {}
 
   ngOnInit(): void {
@@ -1120,7 +1164,9 @@ export class AdminPanelComponent implements OnInit {
       next: p => { 
         this.products = p; 
         this.loadingProducts = false; 
-        this.cdr.markForCheck(); 
+        this.cdr.markForCheck();
+        // Load real reviews for each product
+        p.forEach(product => { if (product.id) this.loadProductReviews(product.id); });
       },
       error: () => { 
         this.products = []; 
@@ -1128,6 +1174,35 @@ export class AdminPanelComponent implements OnInit {
         this.cdr.markForCheck(); 
       }
     });
+  }
+
+  loadProductReviews(productId: number): void {
+    this.reviewService.getProductReviews(productId).subscribe({
+      next: (reviews) => {
+        this.productReviews.set(productId, reviews);
+        this.cdr.markForCheck();
+      },
+      error: () => { this.productReviews.set(productId, []); }
+    });
+  }
+
+  getProductStars(productId: number): string {
+    const reviews = this.productReviews.get(productId) || [];
+    if (reviews.length === 0) return '☆☆☆☆☆';
+    const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+    const full = Math.floor(avg);
+    const half = avg - full >= 0.5 ? 1 : 0;
+    return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
+  }
+
+  getProductAvgRating(productId: number): number {
+    const reviews = this.productReviews.get(productId) || [];
+    if (reviews.length === 0) return 0;
+    return Math.round((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) * 10) / 10;
+  }
+
+  getProductReviewCount(productId: number): number {
+    return (this.productReviews.get(productId) || []).length;
   }
   
   get filteredUsers(): User[] {
@@ -1418,8 +1493,6 @@ export class AdminPanelComponent implements OnInit {
   }
 
   getProductGradient(p: any): string { const g = ['linear-gradient(135deg,#1E3A8A,#3B82F6)', 'linear-gradient(135deg,#0891B2,#06B6D4)', 'linear-gradient(135deg,#BE185D,#EC4899)']; return g[p.id % g.length]; }
-  private reviewCache: Record<number, number> = {};
-  getRandomReviews(id: number): number { if (!this.reviewCache[id]) this.reviewCache[id] = Math.floor(Math.random() * 50) + 10; return this.reviewCache[id]; }
   private emptyProductForm(): ProductDTO { return { code: '', nom: '', description: '', prix: 0, stockActuel: 0, imageUrl: '' }; }
 
   loadReturnsStats(): void {

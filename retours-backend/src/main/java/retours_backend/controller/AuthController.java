@@ -40,11 +40,9 @@ public class AuthController {
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
         );
-
         User user = (User) authentication.getPrincipal();
         String accessToken = jwtTokenProvider.generateAccessToken(user);
         String refreshToken = jwtTokenProvider.generateRefreshToken(user);
-
         return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, user.getEmail()));
     }
 
@@ -58,17 +56,14 @@ public class AuthController {
         if (userService.findByEmail(request.getEmail()) != null) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
-
         UserRole role = request.getRole() != null ? request.getRole() : UserRole.CLIENT;
         User user = userService.createUser(request.getNom(), request.getEmail(), request.getPassword(), role);
-
         String accessToken = jwtTokenProvider.generateAccessToken(user);
         String refreshToken = jwtTokenProvider.generateRefreshToken(user);
-
         return ResponseEntity.ok(new LoginResponse(accessToken, refreshToken, user.getEmail()));
     }
 
-    @Operation(summary = "Rafraîchir le token", description = "Génère un nouveau token d'accès à partir du refresh token")
+    @Operation(summary = "Rafraîchir le token")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Token rafraîchi"),
         @ApiResponse(responseCode = "401", description = "Refresh token invalide ou expiré")
@@ -78,13 +73,11 @@ public class AuthController {
         if (!jwtTokenProvider.validateToken(request.getRefreshToken())) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-
         String email = jwtTokenProvider.getEmailFromToken(request.getRefreshToken());
         User user = userService.findByEmail(email);
         if (user == null || !user.getActif()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-
         String newAccessToken = jwtTokenProvider.generateAccessToken(user);
         return ResponseEntity.ok(new RefreshResponse(newAccessToken));
     }

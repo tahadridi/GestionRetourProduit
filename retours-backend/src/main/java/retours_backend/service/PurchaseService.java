@@ -33,7 +33,15 @@ public class PurchaseService {
             .orElseThrow(() -> new RuntimeException("User not found"));
         Product product = productRepository.findById(productId)
             .orElseThrow(() -> new RuntimeException("Product not found"));
-        
+
+        if (product.getStockActuel() <= 0) {
+            throw new RuntimeException("Ce produit n'est plus en stock");
+        }
+
+        // Decrement stock
+        product.setStockActuel(product.getStockActuel() - 1);
+        productRepository.save(product);
+
         Purchase purchase = new Purchase();
         purchase.setUser(user);
         purchase.setProduct(product);
@@ -41,7 +49,7 @@ public class PurchaseService {
         purchase.setPricePaid(price);
         purchase.setSerialNumber(serialNumber);
         purchase.setStatus(PurchaseStatus.ACTIVE);
-        
+
         Purchase saved = purchaseRepository.save(purchase);
         return convertToDTO(saved);
     }

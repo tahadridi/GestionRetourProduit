@@ -53,12 +53,19 @@ public class ProductReturnService {
 
     public ProductReturn updateStatus(Long id, ReturnStatus status) {
         ProductReturn productReturn = findById(id);
-        if (productReturn != null) {
-            productReturn.setEtatTraitement(status);
-            productReturn.setDateDernierTraitement(LocalDateTime.now());
-            return productReturnRepository.save(productReturn);
+        if (productReturn == null) return null;
+
+        // Final statuses cannot be changed
+        ReturnStatus current = productReturn.getEtatTraitement();
+        if (current == ReturnStatus.APPROUVE || current == ReturnStatus.REJETE) {
+            throw new IllegalStateException(
+                "Ce retour est déjà " + current.name().toLowerCase() + " et ne peut plus être modifié."
+            );
         }
-        return null;
+
+        productReturn.setEtatTraitement(status);
+        productReturn.setDateDernierTraitement(LocalDateTime.now());
+        return productReturnRepository.save(productReturn);
     }
 
     public void deleteReturn(Long id) {

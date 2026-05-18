@@ -14,7 +14,7 @@ import { ReturnsService } from '../../services/returns.service';
 import { SaleOrderService } from '../../services/sale-order.service';
 import { PurchaseService, Purchase } from '../../services/purchase.service';
 import { ReviewService, ProductReview } from '../../services/review.service';
-import { ReclamationService } from '../../services/reclamation.service';
+import { ReclamationService, ReclamationDTO } from '../../services/reclamation.service';
 import { NotificationService, NotificationDTO } from '../../services/notification.service';
 
 interface UserProduct {
@@ -39,7 +39,7 @@ interface QualityMessage {
   dateCreation: string;
 }
 
-type ActiveView = 'home' | 'mes-produits' | 'mes-retours' | 'detail-retour' | 'catalog';
+type ActiveView = 'home' | 'mes-produits' | 'mes-retours' | 'detail-retour' | 'catalog' | 'mes-reclamations';
 type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
 
 @Component({
@@ -58,6 +58,7 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
         <div class="brand-tag">Espace Client</div>
       </div>
     </div>
+    <div class="nav-divider" style="margin: 0.5rem 1rem; height: 2px; background: #E5E7EB;"></div>
     <nav class="sidebar-nav">
       <div class="nav-section">MENU PRINCIPAL</div>
       <button class="nav-item" [class.active]="view === 'home'" (click)="view = 'home'">
@@ -74,16 +75,16 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
         <span>Mes retours</span>
         <span class="nav-badge alert" *ngIf="pendingCount > 0">{{ pendingCount }}</span>
       </button>
+      <button class="nav-item" [class.active]="view === 'mes-reclamations'" (click)="view = 'mes-reclamations'">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Réclamations</span>
+      </button>
       
       <div class="nav-divider"></div>
       <div class="nav-section">ACTIONS RAPIDES</div>
       <button class="nav-item action" (click)="openModal('créer-retour')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>Nouveau retour</span>
-      </button>
-      <button class="nav-item action" (click)="openModal('créer-reclamation')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>Réclamation</span>
       </button>
       <button class="nav-item action accent" (click)="showCatalog()">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
@@ -106,44 +107,60 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
   </aside>
 
   <main class="main">
-    <div *ngIf="view === 'home'" class="page-home">
-      <header class="top-bar">
-        <div class="topbar-left">
-          <div class="topbar-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          </div>
-          <div>
-            <div class="topbar-kicker">Client Portal</div>
-            <p class="breadcrumb breadcrumb-strong">Home <span>›</span> Dashboard</p>
-          </div>
+    <header class="top-bar">
+      <div class="topbar-left">
+        <div class="topbar-icon" [ngSwitch]="headerConfig.icon">
+          <svg *ngSwitchCase="'grid'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <svg *ngSwitchCase="'package'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <svg *ngSwitchCase="'refresh-cw'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+          <svg *ngSwitchCase="'file-text'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <svg *ngSwitchCase="'shopping-cart'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <svg *ngSwitchCase="'message-square'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         </div>
-        <div class="top-actions">
-          <button class="top-btn icon-btn" type="button" aria-label="Rechercher">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <div>
+          <div class="topbar-kicker">{{ headerConfig.kicker }}</div>
+          <p class="breadcrumb breadcrumb-strong">Home <span>›</span> <span [innerHTML]="headerConfig.breadcrumb"></span></p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button *ngIf="view === 'mes-produits'" class="btn-primary" (click)="showCatalog()" style="padding: 0.4rem 0.8rem; font-size: 12px; height: 32px">
+          Acquérir un produit
+        </button>
+        <button *ngIf="view === 'mes-retours'" class="btn-primary" (click)="openModal('créer-retour')" style="padding: 0.4rem 0.8rem; font-size: 12px; height: 32px">
+          Nouveau retour
+        </button>
+
+        <button class="top-btn" (click)="view = 'mes-reclamations'" [class.active]="view === 'mes-reclamations'">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Réclamations</span>
+        </button>
+        <button class="top-btn icon-btn" type="button" aria-label="Rechercher">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <div style="position:relative">
+          <button class="top-btn icon-btn notif-btn" type="button" aria-label="Notifications" (click)="$event.stopPropagation(); toggleNotif()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="nav-badge" *ngIf="notifUnreadCount > 0">{{ notifUnreadCount }}</span>
           </button>
-          <div style="position:relative">
-            <button class="top-btn icon-btn notif-btn" type="button" aria-label="Notifications" (click)="$event.stopPropagation(); toggleNotif()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              <span class="nav-badge" *ngIf="notifUnreadCount > 0">{{ notifUnreadCount }}</span>
-            </button>
-            <div class="client-notif-dropdown" *ngIf="showNotif" (click)="$event.stopPropagation()">
-              <div class="notif-title">Notifications</div>
-              <div *ngIf="notifications.length === 0" class="notif-empty">Aucune notification</div>
-              <div *ngFor="let n of notifications" class="client-notif-item" [class.unread]="!n.lu" (click)="markRead(n)">
-                <div class="cni-body">
-                  <div class="cni-text">{{ n.titre }}</div>
-                  <div class="cni-meta">{{ n.message | slice:0:80 }} · {{ n.dateCreation | date:'dd MMM HH:mm' }}</div>
-                </div>
-                <div class="notif-new" *ngIf="!n.lu">Non lu</div>
+          <div class="client-notif-dropdown" *ngIf="showNotif" (click)="$event.stopPropagation()">
+            <div class="notif-title">Notifications</div>
+            <div *ngIf="notifications.length === 0" class="notif-empty">Aucune notification</div>
+            <div *ngFor="let n of notifications" class="client-notif-item" [class.unread]="!n.lu" (click)="markRead(n)">
+              <div class="cni-body">
+                <div class="cni-text">{{ n.titre }}</div>
+                <div class="cni-meta">{{ n.message | slice:0:80 }} · {{ n.dateCreation | date:'dd MMM HH:mm' }}</div>
               </div>
+              <div class="notif-new" *ngIf="!n.lu">Non lu</div>
             </div>
           </div>
-          <!-- calendar removed per request -->
-          <button class="top-btn avatar-btn" type="button" aria-label="Utilisateur">
-            {{ initials }}
-          </button>
         </div>
-      </header>
+        <button class="top-btn avatar-btn" type="button" aria-label="Utilisateur">
+          {{ initials }}
+        </button>
+      </div>
+    </header>
+
+    <div *ngIf="view === 'home'" class="page-home">
       <div class="kpi-grid">
         <div class="kpi-card primary">
           <div class="kpi-icon">
@@ -249,6 +266,39 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
           </div>
         </div>
       </section>
+      <section *ngIf="reclamations.length > 0" class="data-section">
+        <div class="section-header">
+          <div>
+            <h3 class="section-title">Mes réclamations</h3>
+            <p class="section-subtitle">Réclamations envoyées et réponses du service qualité</p>
+          </div>
+          <button class="btn-text" (click)="openModal('créer-reclamation')">Nouvelle →</button>
+        </div>
+        <div class="data-table">
+          <div class="table-header">
+            <span>Sujet</span><span>Date</span><span>Statut</span><span>Réponse</span><span></span>
+          </div>
+          <div class="table-body">
+            <div class="table-row" *ngFor="let rec of reclamations">
+              <span style="font-weight:600">{{ rec.sujet }}</span>
+              <span>{{ rec.dateCreation | date:'dd/MM/yy HH:mm' }}</span>
+              <span class="status-pill" [ngClass]="{ 'badge-ok': rec.statut === 'RESOLUE', 'badge-in-progress': rec.statut === 'EN_COURS', 'badge-pending': rec.statut === 'OUVERTE', 'badge-rejected': rec.statut === 'FERMEE' }">{{ rec.statut }}</span>
+              <span class="td-desc">{{ rec.reponse && rec.reponse.length > 0 ? (rec.reponse | slice:0:80) : 'Aucune réponse pour le moment' }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="td-arrow"><polyline points="9 18 15 12 9 6"/></svg>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section *ngIf="reclamations.length === 0" class="data-section">
+        <div class="empty-panel">
+          <div class="empty-icon">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <h4>Aucune réclamation</h4>
+          <p>Vous n'avez pas encore soumis de réclamation au service qualité.</p>
+          <button class="btn-primary" (click)="openModal('créer-reclamation')">Soumettre une réclamation</button>
+        </div>
+      </section>
       <section *ngIf="retours.length === 0" class="data-section">
         <div class="empty-panel">
           <div class="empty-icon">
@@ -261,16 +311,6 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
       </section>
     </div>
     <div *ngIf="view === 'mes-produits'" class="page-products">
-      <header class="top-bar">
-        <div>
-          <h1>Mes produits</h1>
-          <p class="breadcrumb">Produits / Liste des produits actifs</p>
-        </div>
-        <button class="btn-primary" (click)="showCatalog()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Acquérir un produit
-        </button>
-      </header>
       <div class="toolbar" *ngIf="userProducts.length > 0">
         <div class="search-box">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -338,16 +378,6 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
     </div>
 
     <div *ngIf="view === 'mes-retours'" class="page-retours">
-      <header class="top-bar">
-        <div>
-          <h1>Mes retours</h1>
-          <p class="breadcrumb">Retours / Suivi des demandes</p>
-        </div>
-        <button class="btn-primary" (click)="openModal('créer-retour')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Nouveau retour
-        </button>
-      </header>
       <div class="filter-bar">
         <button class="filter-tab" [class.active]="retourFilter === 'TOUS'" (click)="retourFilter = 'TOUS'">
           Tous <span class="filter-count">{{ retours.length }}</span>
@@ -405,13 +435,92 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
         </div>
       </div>
     </div>
-    <div *ngIf="view === 'detail-retour' && selectedRetour" class="page-detail">
-      <header class="top-bar">
-        <button class="btn-back" (click)="view = 'mes-retours'">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-          Retour à la liste
+    <div *ngIf="view === 'mes-reclamations'" class="page-reclamations">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem">
+        <div>
+          <h1 style="font-size: 24px; font-weight: 700; color: var(--text); margin: 0">Mes réclamations</h1>
+          <p style="font-size: 14px; color: var(--text-muted); margin: 4px 0 0">Suivi et historique de vos demandes</p>
+        </div>
+        <button class="btn-primary" (click)="openModal('créer-reclamation')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nouvelle réclamation
         </button>
-      </header>
+      </div>
+
+      <div class="filter-bar">
+        <button class="filter-tab" [class.active]="reclamationFilter === 'TOUS'" (click)="reclamationFilter = 'TOUS'; updateReclamationsComputed()">
+          Toutes <span class="filter-count">{{ reclamations.length }}</span>
+        </button>
+        <button class="filter-tab" [class.active]="reclamationFilter === 'OUVERTE'" (click)="reclamationFilter = 'OUVERTE'; updateReclamationsComputed()">
+          Ouvertes <span class="filter-count">{{ reclamations.filter(r => r.statut === 'OUVERTE').length }}</span>
+        </button>
+        <button class="filter-tab" [class.active]="reclamationFilter === 'EN_COURS'" (click)="reclamationFilter = 'EN_COURS'; updateReclamationsComputed()">
+          En cours <span class="filter-count">{{ reclamations.filter(r => r.statut === 'EN_COURS').length }}</span>
+        </button>
+        <button class="filter-tab" [class.active]="reclamationFilter === 'RESOLUE'" (click)="reclamationFilter = 'RESOLUE'; updateReclamationsComputed()">
+          Résolues <span class="filter-count">{{ reclamations.filter(r => r.statut === 'RESOLUE').length }}</span>
+        </button>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" placeholder="Rechercher par sujet ou message..." [(ngModel)]="reclamationSearch" (ngModelChange)="updateReclamationsComputed()" />
+        </div>
+      </div>
+
+      <div *ngIf="filteredReclamations.length === 0" class="empty-panel">
+        <div class="empty-icon">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <h4>Aucune réclamation trouvée</h4>
+        <p>Ajustez vos filtres ou soumettez une nouvelle demande.</p>
+      </div>
+
+      <div class="data-table" *ngIf="filteredReclamations.length > 0">
+        <div class="table-header" style="grid-template-columns: 200px 1fr 140px 120px 32px">
+          <span>Sujet</span><span>Dernier message</span><span>Date</span><span>Statut</span><span></span>
+        </div>
+        <div class="table-body">
+          <div *ngFor="let rec of filteredReclamations" class="table-row-group">
+            <div class="table-row" (click)="selectedClientReclamation = selectedClientReclamation === rec ? null : rec" 
+                 [class.active]="selectedClientReclamation === rec"
+                 style="grid-template-columns: 200px 1fr 140px 120px 32px">
+              <span style="font-weight:700; color:var(--accent-main)">{{ rec.sujet }}</span>
+              <span class="td-desc">{{ rec.description | slice:0:80 }}{{ rec.description.length > 80 ? '...' : '' }}</span>
+              <span class="td-date">{{ rec.dateCreation | date:'dd MMM yyyy' }}</span>
+              <span class="status-pill" [ngClass]="reclamationEtatClass(rec.statut)">{{ rec.statut }}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="td-arrow"
+                   [style.transform]="selectedClientReclamation === rec ? 'rotate(90deg)' : 'rotate(0)'" style="transition: transform 0.2s">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            </div>
+            
+            <div *ngIf="selectedClientReclamation === rec" class="reclamation-expanded-content">
+              <div class="reclamation-detail-grid">
+                <div class="reclamation-msg-bubble client">
+                  <div class="bubble-header">Votre message · {{ rec.dateCreation | date:'dd/MM/yy HH:mm' }}</div>
+                  <div class="bubble-body">{{ rec.description }}</div>
+                </div>
+                
+                <div class="reclamation-msg-bubble support" *ngIf="rec.reponse">
+                  <div class="bubble-header">Réponse du Service Qualité</div>
+                  <div class="bubble-body">{{ rec.reponse }}</div>
+                </div>
+                
+                <div class="reclamation-msg-bubble support empty" *ngIf="!rec.reponse">
+                  <div class="bubble-body">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:8px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    En attente de réponse .
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div *ngIf="view === 'detail-retour' && selectedRetour" class="page-detail">
       <div class="detail-layout">
         <div class="detail-main">
           <div class="detail-card">
@@ -467,12 +576,6 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
     </div>
 
     <div *ngIf="view === 'catalog'" class="page-catalog">
-      <header class="top-bar">
-        <button class="btn-back" (click)="view = 'home'">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-          Retour au tableau de bord
-        </button>
-      </header>
       <div class="catalog-hero">
         <h1>Catalogue de produits</h1>
         <p>Découvrez notre sélection et acquérez vos produits en quelques clics</p>
@@ -1575,6 +1678,36 @@ type ActiveModal = null | 'créer-retour' | 'créer-reclamation';
     .star-label { font-size: 13px; font-weight: 600; color: var(--text); margin-left: 8px; }
     .star-label.muted { color: var(--text-light); font-weight: 400; }
 
+    /* RECLAMATIONS IMPROVEMENTS */
+    .page-reclamations .data-table { border: none; background: transparent; }
+    .page-reclamations .table-header { 
+      background: white; border-bottom: 2px solid var(--border-light); 
+      border-radius: 12px 12px 0 0; 
+    }
+    .table-row-group { margin-bottom: 8px; background: white; border: 1px solid var(--border-light); border-radius: 12px; overflow: hidden; }
+    .page-reclamations .table-row { border-bottom: none; border-radius: 12px; }
+    .page-reclamations .table-row.active { background: var(--accent-bg); border-radius: 12px 12px 0 0; }
+    
+    .reclamation-expanded-content {
+      padding: 1.25rem; background: #fafafa; border-top: 1px solid var(--border-light);
+    }
+    .reclamation-detail-grid { display: flex; flex-direction: column; gap: 1rem; }
+    .reclamation-msg-bubble {
+      max-width: 85%; padding: 1rem; border-radius: 14px; position: relative;
+    }
+    .reclamation-msg-bubble.client {
+      background: white; border: 1px solid var(--border); align-self: flex-start;
+      border-bottom-left-radius: 2px;
+    }
+    .reclamation-msg-bubble.support {
+      background: var(--accent-bg); border: 1px solid #dbeafe; align-self: flex-end;
+      border-bottom-right-radius: 2px;
+    }
+    .reclamation-msg-bubble.empty { background: #f1f5f9; border-style: dashed; color: var(--text-light); align-self: center; text-align: center; max-width: 100%; width: 100%; }
+    
+    .bubble-header { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-light); margin-bottom: 6px; }
+    .bubble-body { font-size: 14px; line-height: 1.6; color: var(--text); }
+
     /* RESPONSIVE */
     @media (max-width: 1024px) {
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -1621,6 +1754,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
   currentUser: User | null = null;
   view: ActiveView = 'home';
   activeModal: ActiveModal = null;
+
+  get headerConfig() {
+    const configs: Record<string, { icon: string; kicker: string; breadcrumb: string }> = {
+      'home': { icon: 'grid', kicker: 'Client Portal', breadcrumb: 'Dashboard' },
+      'mes-produits': { icon: 'package', kicker: 'Inventaire', breadcrumb: 'Mes produits' },
+      'mes-retours': { icon: 'refresh-cw', kicker: 'SAV', breadcrumb: 'Mes retours' },
+      'detail-retour': { icon: 'file-text', kicker: 'Suivi', breadcrumb: 'Mes retours <span>›</span> Détails' },
+      'catalog': { icon: 'shopping-cart', kicker: 'Boutique', breadcrumb: 'Catalogue' },
+      'mes-reclamations': { icon: 'message-square', kicker: 'Assistance', breadcrumb: 'Réclamations' }
+    };
+    return configs[this.view] || configs['home'];
+  }
 
   // User's products
   userProducts: UserProduct[] = [];
@@ -1673,6 +1818,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   reclamationLoading = false;
   reclamationMsg = '';
 
+  // Client's reclamations
+  reclamations: ReclamationDTO[] = [];
+  filteredReclamations: ReclamationDTO[] = [];
+  reclamationSearch = '';
+  reclamationFilter: 'TOUS' | 'OUVERTE' | 'EN_COURS' | 'RESOLUE' | 'FERMEE' = 'TOUS';
+
   private destroy$ = new Subject<void>();
   // Notifications (top-bar)
   notifUnreadCount = 0;
@@ -1703,6 +1854,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.currentUser = user;
         this.loadUserPurchases();
         this.loadRetours();
+        this.loadReclamations();
         this.cdr.markForCheck();
         this.initNotifications();
       }
@@ -1712,6 +1864,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Load with current user immediately (may use stale ID, will be corrected above)
     this.loadUserPurchases();
     this.loadRetours();
+    this.loadReclamations();
     if (this.currentUser) this.initNotifications();
   }
 
@@ -1845,6 +1998,19 @@ export class DashboardComponent implements OnInit, OnDestroy {
     };
     return map[etat] ?? 'badge-pending';
   }
+
+  // For reclamation status badge mapping
+  reclamationEtatClass(status: string): string {
+    const map: Record<string, string> = {
+      OUVERTE: 'badge-pending',
+      EN_COURS: 'badge-in-progress',
+      RESOLUE: 'badge-ok',
+      FERMEE: 'badge-rejected'
+    };
+    return map[status] ?? 'badge-pending';
+  }
+
+  selectedClientReclamation: ReclamationDTO | null = null;
 
   etatLabel(etat: string): string {
     const map: Record<string, string> = {
@@ -2168,6 +2334,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.reclamationMsg = '\u2705 Réclamation soumise avec succès. Le service qualité vous répondra bientôt.';
         this.reclamationLoading = false;
         this.cdr.markForCheck();
+        this.loadReclamations();
         setTimeout(() => { this.closeModal(); }, 2000);
       },
       error: (err) => {
@@ -2177,6 +2344,32 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  loadReclamations(): void {
+    if (!this.currentUser) return;
+    this.reclamationService.getClientReclamations(this.currentUser.id).subscribe({
+      next: (recs) => {
+        this.reclamations = recs || [];
+        this.updateReclamationsComputed();
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.reclamations = [];
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  updateReclamationsComputed(): void {
+    const q = this.reclamationSearch.trim().toLowerCase();
+    let list = q
+      ? this.reclamations.filter(r => (r.sujet || '').toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q))
+      : [...this.reclamations];
+    if (this.reclamationFilter !== 'TOUS') {
+      list = list.filter(r => r.statut === this.reclamationFilter);
+    }
+    this.filteredReclamations = list.sort((a, b) => new Date(b.dateCreation).getTime() - new Date(a.dateCreation).getTime());
   }
 
   // Detail navigation

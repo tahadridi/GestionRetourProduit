@@ -6,6 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { CalendarEventService } from '../../services/calendar-event.service';
 import { ProductApiService, ProductDTO } from '../../services/product-api.service';
+import { ReclamationService, ReclamationDTO } from '../../services/reclamation.service';
 
 // ── DTOs ──────────────────────────────────────────────────────────────────────
 interface ProductReturnDTO {
@@ -35,7 +36,7 @@ interface NonConformityDTO {
   dateCreation: string;
 }
 
-type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
+type ActiveView = 'home' | 'returns' | 'detail' | 'calendar' | 'reclamations' | 'reclamation-detail';
 
 @Component({
   selector: 'app-returns-list',
@@ -67,6 +68,11 @@ type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
       <button class="nav-item" [class.active]="view === 'calendar'" (click)="goToCalendar()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         Calendrier
+      </button>
+      <button class="nav-item" [class.active]="view === 'reclamations'" (click)="goToReclamations()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Réclamations
+        <span class="nav-badge" *ngIf="reclamationsCount > 0">{{ reclamationsCount }}</span>
       </button>
     </nav>
 
@@ -134,6 +140,15 @@ type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
           <div class="kpi-body">
             <span class="kpi-value kpi-danger">{{ rejectedCount }}</span>
             <span class="kpi-label">Rejetés</span>
+          </div>
+        </div>
+        <div class="kpi-card" style="cursor:pointer" (click)="goToReclamations()">
+          <div class="kpi-icon kpi-icon-orange">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-value kpi-warn">{{ reclamationsCount }}</span>
+            <span class="kpi-label">Réclamations</span>
           </div>
         </div>
       </div>
@@ -239,6 +254,33 @@ type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
             <span>{{ r.clientNom }}</span>
             <span class="status-badge" [ngClass]="statusClass(r.etatTraitement)">{{ statusLabel(r.etatTraitement) }}</span>
             <span class="td-date">{{ r.dateCreation | date:'dd/MM/yyyy' }}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="recent-section" style="margin-top:16px">
+        <div class="section-head">
+          <h2>Réclamations clients</h2>
+          <button class="link-btn" (click)="goToReclamations()">Voir tout →</button>
+        </div>
+        <div *ngIf="reclamations.length === 0" class="empty-state">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <p>Aucune réclamation reçue</p>
+        </div>
+        <div class="recent-table" *ngIf="reclamations.length > 0">
+          <div class="recent-table-head">
+            <span>Client</span>
+            <span>Sujet</span>
+            <span>Message</span>
+            <span>Statut</span>
+            <span>Date</span>
+          </div>
+          <div class="recent-table-row" *ngFor="let r of reclamations.slice(0, 5)" (click)="goToReclamations()">
+            <span>{{ r.clientNom }}</span>
+            <span class="td-product">{{ r.sujet }}</span>
+            <span class="td-desc">{{ r.description | slice:0:55 }}{{ r.description.length > 55 ? '…' : '' }}</span>
+            <span class="status-badge" [ngClass]="reclamationStatusClass(r.statut)">{{ reclamationStatusLabel(r.statut) }}</span>
+            <span class="td-date">{{ r.dateCreation | date:'dd/MM/yyyy HH:mm' }}</span>
           </div>
         </div>
       </section>
@@ -371,6 +413,104 @@ type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
                 </button>
               </span>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="!loading && view === 'reclamations'" class="page-returns">
+      <header class="page-header">
+        <div>
+          <h1>Réclamations clients</h1>
+          <p class="page-sub">{{ filteredReclamations.length }} réclamation(s) affichée(s)</p>
+        </div>
+        <button class="btn-primary" (click)="loadReclamations()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-4.43"/></svg>
+          Actualiser
+        </button>
+      </header>
+
+      <div class="recent-toolbar">
+        <div class="search-wrap-sm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" placeholder="Rechercher…" [value]="reclamationSearch" (input)="setReclamationSearch($any($event.target).value)" />
+        </div>
+        <select class="filter-select" [value]="reclamationFilter" (change)="setReclamationFilter($any($event.target).value)">
+          <option value="TOUS">Tous les statuts</option>
+          <option value="OUVERTE">Ouvertes</option>
+          <option value="EN_COURS">En cours</option>
+          <option value="RESOLUE">Résolues</option>
+          <option value="FERMEE">Fermées</option>
+        </select>
+      </div>
+
+      <div *ngIf="filteredReclamations.length === 0" class="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <p>Aucune réclamation correspondante</p>
+      </div>
+
+      <div class="recent-table" *ngIf="filteredReclamations.length > 0">
+        <div class="recent-table-head">
+          <span>Client</span>
+          <span>Sujet</span>
+          <span>Message</span>
+          <span>Statut</span>
+          <span>Date</span>
+        </div>
+        <div class="recent-table-row" *ngFor="let r of filteredReclamations" (click)="openReclamationDetail(r)">
+          <span>{{ r.clientNom }}</span>
+          <span class="td-product">{{ r.sujet }}</span>
+          <span class="td-desc">{{ r.description | slice:0:140 }}</span>
+          <span class="status-badge" [ngClass]="reclamationStatusClass(r.statut)">{{ reclamationStatusLabel(r.statut) }}</span>
+          <span class="td-date">{{ r.dateCreation | date:'dd/MM/yyyy HH:mm' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="!loading && view === 'reclamation-detail' && selectedReclamation" class="page-detail">
+      <header class="page-header">
+        <button class="back-btn" (click)="view = 'reclamations'; selectedReclamation = null; reclamationActionMsg = ''">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          Retour aux réclamations
+        </button>
+        <div class="detail-header-right">
+          <span class="status-badge lg" [ngClass]="reclamationStatusClass(selectedReclamation.statut)">{{ reclamationStatusLabel(selectedReclamation.statut) }}</span>
+        </div>
+      </header>
+      <div class="detail-layout">
+        <div class="detail-main">
+          <div class="detail-card">
+            <div class="detail-card-title">Détails de la réclamation</div>
+            <div class="info-grid">
+              <div class="info-row"><span class="info-label">Client</span><span class="info-val">{{ selectedReclamation.clientNom }}</span></div>
+              <div class="info-row"><span class="info-label">Sujet</span><span class="info-val">{{ selectedReclamation.sujet }}</span></div>
+              <div class="info-row full"><span class="info-label">Message</span><span class="info-val">{{ selectedReclamation.description }}</span></div>
+              <div class="info-row"><span class="info-label">Créée le</span><span class="info-val">{{ selectedReclamation.dateCreation | date:'dd MMM yyyy, HH:mm' }}</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="detail-side">
+          <div class="detail-card response-card">
+            <div class="detail-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              Réponse au client
+            </div>
+            <p class="field-hint">Saisissez votre réponse ci-dessous pour informer le client de l'avancement de sa demande.</p>
+            <textarea rows="8" [(ngModel)]="reclamationResponseText" 
+                      placeholder="Votre message ici..."
+                      class="response-textarea"></textarea>
+            
+            <div class="response-actions">
+              <button class="btn-primary" (click)="respondToReclamation(selectedReclamation, 'RESOLUE')" [disabled]="reclamationActionLoading">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                Enregistrer & Résoudre
+              </button>
+              <button class="btn-action-outline orange" (click)="respondToReclamation(selectedReclamation, 'EN_COURS')" [disabled]="reclamationActionLoading">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Marquer en cours
+              </button>
+            </div>
+            <div *ngIf="reclamationActionMsg" class="action-msg" [class.action-msg-ok]="reclamationActionMsg.startsWith('✅')">{{ reclamationActionMsg }}</div>
           </div>
         </div>
       </div>
@@ -1398,6 +1538,45 @@ type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
       border-color: #86EFAC;
     }
 
+    /* ── Response Section ───────────────────────────────────────────── */
+    .response-card { border-left: 4px solid #00008B; }
+    .field-hint { font-size: 13px; color: #64748B; margin: -0.5rem 0 1.25rem; line-height: 1.5; }
+    .response-textarea {
+      width: 100%;
+      padding: 1rem;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 12px;
+      font-size: 14px;
+      font-family: inherit;
+      color: #0F172A;
+      background: #F8FAFC;
+      resize: vertical;
+      transition: all 0.2s;
+      outline: none;
+      min-height: 150px;
+    }
+    .response-textarea:focus {
+      background: white;
+      border-color: #00008B;
+      box-shadow: 0 0 0 4px rgba(0, 0, 139, 0.08);
+    }
+    .response-actions { display: flex; gap: 12px; margin-top: 1.5rem; flex-wrap: wrap; }
+    .btn-action-outline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0.75rem 1.25rem;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      background: white;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-action-outline.orange { border: 1.5px solid #F97316; color: #F97316; }
+    .btn-action-outline.orange:hover:not(:disabled) { background: #FFF7ED; transform: translateY(-1px); }
+    .btn-action-outline:disabled { opacity: 0.5; cursor: not-allowed; }
+
     /* ── Non-conformities ───────────────────────────────────────────── */
     .nc-loading {
       display: flex;
@@ -1545,7 +1724,7 @@ type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
 })
 export class ReturnsListComponent implements OnInit {
   // ── State ──────────────────────────────────────────────────────────────────
-  view: ActiveView = 'home';
+  view: any = 'home';
   currentUser: any = null;
   loading = false;
   error = '';
@@ -1555,6 +1734,11 @@ export class ReturnsListComponent implements OnInit {
   searchTerm = '';
   sortDir: 'desc' | 'asc' = 'desc';
   historyExpanded = false;
+
+  reclamations: ReclamationDTO[] = [];
+  filteredReclamations: ReclamationDTO[] = [];
+  reclamationSearch = '';
+  reclamationFilter: 'TOUS' | 'OUVERTE' | 'EN_COURS' | 'RESOLUE' | 'FERMEE' = 'TOUS';
 
   // Home view search/filter/sort
   homeSearch = '';
@@ -1575,6 +1759,7 @@ export class ReturnsListComponent implements OnInit {
   allPurchases: any[] = [];
   topPurchasedProducts: any[] = [];
   topReturnedProducts: any[] = [];
+  reclamationsCount = 0;
 
   selectedReturn: ProductReturnDTO | null = null;
   actionLoading = false;
@@ -1597,7 +1782,8 @@ export class ReturnsListComponent implements OnInit {
     private router: Router,
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef,
-    private calendarEventService: CalendarEventService
+    private calendarEventService: CalendarEventService,
+    private reclamationService: ReclamationService
   ) {}
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
@@ -1606,6 +1792,7 @@ export class ReturnsListComponent implements OnInit {
     this.loadReturns();
     this.loadPurchasesForAnalytics();
     this.loadProducts();
+    this.loadReclamations();
     this.generateCalendar();
     this.loadCalendarEvents();
   }
@@ -1794,6 +1981,61 @@ export class ReturnsListComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
+  goToReclamations(): void {
+    this.view = 'reclamations';
+    this.cdr.markForCheck();
+  }
+
+  setReclamationSearch(term: string): void {
+    this.reclamationSearch = term;
+    this.updateReclamationsComputed();
+    this.cdr.markForCheck();
+  }
+
+  setReclamationFilter(filter: string): void {
+    this.reclamationFilter = filter as any;
+    this.updateReclamationsComputed();
+    this.cdr.markForCheck();
+  }
+
+  reclamationStatusClass(status: string): string {
+    switch (status) {
+      case 'OUVERTE': return 'status-initie';
+      case 'EN_COURS': return 'status-attente';
+      case 'RESOLUE': return 'status-approuve';
+      case 'FERMEE': return 'status-traite';
+      default: return 'status-initie';
+    }
+  }
+
+  reclamationStatusLabel(status: string): string {
+    switch (status) {
+      case 'OUVERTE': return 'Ouverte';
+      case 'EN_COURS': return 'En cours';
+      case 'RESOLUE': return 'Résolue';
+      case 'FERMEE': return 'Fermée';
+      default: return status;
+    }
+  }
+
+  private updateReclamationsComputed(): void {
+    const q = this.reclamationSearch.trim().toLowerCase();
+    let list = q
+      ? this.reclamations.filter(r =>
+          r.clientNom.toLowerCase().includes(q) ||
+          r.sujet.toLowerCase().includes(q) ||
+          r.description.toLowerCase().includes(q)
+        )
+      : [...this.reclamations];
+
+    if (this.reclamationFilter !== 'TOUS') {
+      list = list.filter(r => r.statut === this.reclamationFilter);
+    }
+
+    this.filteredReclamations = [...list].sort((a, b) => new Date(b.dateCreation).getTime() - new Date(a.dateCreation).getTime());
+    this.reclamationsCount = this.reclamations.filter(r => r.statut === 'OUVERTE' || r.statut === 'EN_COURS').length;
+  }
+
   // ── Data loading ───────────────────────────────────────────────────────────
   loadReturns(): void {
     this.loading = true;
@@ -1810,6 +2052,65 @@ export class ReturnsListComponent implements OnInit {
         this.error = 'Erreur lors du chargement des retours.';
         this.loading = false;
         console.error('Error loading returns:', err);
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadReclamations(): void {
+    this.reclamationService.getAll().subscribe({
+      next: (data) => {
+        this.reclamations = data || [];
+        this.updateReclamationsComputed();
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        console.error('Error loading reclamations:', err);
+        this.reclamations = [];
+        this.filteredReclamations = [];
+        this.reclamationsCount = 0;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  // Reclamation detail & actions (respond)
+  selectedReclamation: ReclamationDTO | null = null;
+  reclamationResponseText = '';
+  reclamationActionLoading = false;
+  reclamationActionMsg = '';
+
+  openReclamationDetail(r: ReclamationDTO): void {
+    this.selectedReclamation = r;
+    this.reclamationResponseText = r.reponse || '';
+    this.view = 'reclamation-detail' as any;
+    this.reclamationActionMsg = '';
+    this.cdr.markForCheck();
+  }
+
+  respondToReclamation(r: ReclamationDTO, statut: string): void {
+    if (!r || !r.id) return;
+    this.reclamationActionLoading = true;
+    this.reclamationActionMsg = '';
+    this.cdr.markForCheck();
+    this.reclamationService.updateStatut(r.id, statut, this.reclamationResponseText || undefined).subscribe({
+      next: (updated) => {
+        // update local lists
+        const idx = this.reclamations.findIndex(x => x.id === updated.id);
+        if (idx !== -1) this.reclamations[idx] = updated as ReclamationDTO;
+        this.updateReclamationsComputed();
+        if (this.selectedReclamation && this.selectedReclamation.id === updated.id) {
+          this.selectedReclamation = updated as ReclamationDTO;
+          this.reclamationResponseText = updated.reponse || '';
+        }
+        this.reclamationActionLoading = false;
+        this.reclamationActionMsg = '\u2705 Réponse enregistrée.';
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        console.error('Error updating reclamation:', err);
+        this.reclamationActionLoading = false;
+        this.reclamationActionMsg = '\u274c Erreur lors de la mise à jour.';
         this.cdr.markForCheck();
       }
     });

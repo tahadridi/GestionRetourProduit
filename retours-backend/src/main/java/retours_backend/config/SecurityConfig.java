@@ -69,6 +69,8 @@ public class SecurityConfig {
                         ).permitAll()
                         // ── Auth ───────────────────────────────────────────────────────
                         .requestMatchers("/api/auth/**").permitAll()
+                        // ── Users ──────────────────────────────────────────────────────
+                        .requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
                         // ── Products ───────────────────────────────────────────────────
                         .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/reviews/**").permitAll()

@@ -25,6 +25,9 @@ public class NonConformity {
     @Enumerated(EnumType.STRING)
     private Severity gravite;
 
+    @Column(columnDefinition = "TEXT")
+    private String messageClient;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "return_id", nullable = false)
     private ProductReturn retour;

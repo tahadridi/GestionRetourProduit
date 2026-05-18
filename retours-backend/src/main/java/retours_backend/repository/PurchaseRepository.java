@@ -8,7 +8,7 @@ import java.util.List;
 
 @Repository
 public interface PurchaseRepository extends JpaRepository<Purchase, Long> {
-    List<Purchase> findByUserId(Long userId);
-    List<Purchase> findByUserIdAndProductId(Long userId, Long productId);
-    boolean existsByUserIdAndProductId(Long userId, Long productId);
+    List<Purchase> findByUser_Id(Long userId);
+    List<Purchase> findByUser_IdAndProduct_Id(Long userId, Long productId);
+    boolean existsByUser_IdAndProduct_Id(Long userId, Long productId);
 }

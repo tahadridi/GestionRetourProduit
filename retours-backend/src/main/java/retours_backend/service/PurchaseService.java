@@ -55,13 +55,13 @@ public class PurchaseService {
     }
     
     public List<PurchaseDTO> getUserPurchases(Long userId) {
-        return purchaseRepository.findByUserId(userId).stream()
+        return purchaseRepository.findByUser_Id(userId).stream()
             .map(this::convertToDTO)
             .collect(Collectors.toList());
     }
     
     public boolean hasUserPurchasedProduct(Long userId, Long productId) {
-        return purchaseRepository.existsByUserIdAndProductId(userId, productId);
+        return purchaseRepository.existsByUser_IdAndProduct_Id(userId, productId);
     }
     
     public PurchaseDTO getPurchaseById(Long id) {

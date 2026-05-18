@@ -47,26 +47,37 @@ export class AuthService {
    */
   login(request: LoginRequest): Observable<AuthResponse> {
     console.log('🔑 Step 2: LoginComponent calling authService.login()');
-    console.log('📧 Credentials sent to backend:', { email: request.email, password: request.password });
     
     return this.http.post<AuthResponse>(`${this.apiUrl}/auth/login`, request).pipe(
       tap(response => {
-        console.log('✅ Step 7: Backend returned tokens');
-        console.log('💾 Step 8: Storing tokens in localStorage');
-        
         localStorage.setItem('accessToken', response.accessToken);
         localStorage.setItem('refreshToken', response.refreshToken);
-        
-        console.log('🔍 Step 9: Decoding JWT token');
+        // Decode JWT first (fast, no network)
         this.decodeAndSetUser(response.accessToken);
-        
-        console.log('✨ Login complete! User authenticated.');
+        // Then fetch real user from DB to get the correct ID
+        this.fetchAndSetCurrentUser();
       }),
       catchError((error: HttpErrorResponse) => {
         console.error('❌ Login failed:', error);
         return throwError(() => new Error(error.error?.message || 'Login failed'));
       })
     );
+  }
+
+  /** Fetch the real user from the backend using the JWT — ensures correct DB id */
+  fetchAndSetCurrentUser(): void {
+    const token = this.getAccessToken();
+    if (!token) return;
+    this.http.get<User>(`${this.apiUrl}/users/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    }).subscribe({
+      next: (user) => {
+        localStorage.setItem('currentUser', JSON.stringify(user));
+        this.currentUserSubject.next(user);
+        console.log('✅ Real user loaded from DB:', user);
+      },
+      error: (err) => console.warn('Could not fetch /users/me:', err)
+    });
   }
 
   logout(): void {

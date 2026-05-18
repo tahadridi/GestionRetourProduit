@@ -26,6 +26,7 @@ public class NonConformityController {
         private Long retourId;
         private String description;
         private Severity gravite;
+        private String messageClient;
 
         public Long getRetourId() { return retourId; }
         public void setRetourId(Long retourId) { this.retourId = retourId; }
@@ -33,11 +34,16 @@ public class NonConformityController {
         public void setDescription(String description) { this.description = description; }
         public Severity getGravite() { return gravite; }
         public void setGravite(Severity gravite) { this.gravite = gravite; }
+        public String getMessageClient() { return messageClient; }
+        public void setMessageClient(String messageClient) { this.messageClient = messageClient; }
     }
 
     @PostMapping
     public ResponseEntity<?> createNonConformity(@RequestBody CreateNonConformityRequest req) {
         if (req.getRetourId() == null) return ResponseEntity.badRequest().body("retourId is required");
+        if (req.getMessageClient() == null || req.getMessageClient().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body("messageClient is required");
+        }
         ProductReturn retour = productReturnRepository.findById(req.getRetourId()).orElse(null);
         if (retour == null) return ResponseEntity.badRequest().body("Return not found");
 
@@ -45,6 +51,7 @@ public class NonConformityController {
         nc.setRetour(retour);
         nc.setDescription(req.getDescription());
         nc.setGravite(req.getGravite());
+        nc.setMessageClient(req.getMessageClient().trim());
 
         NonConformity created = nonConformityService.createNonConformity(nc);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(created));
@@ -66,7 +73,7 @@ public class NonConformityController {
 
     @PutMapping("/{id}")
     public ResponseEntity<NonConformityDTO> updateNonConformity(@PathVariable Long id, @RequestBody NonConformityDTO dto) {
-        NonConformity updated = nonConformityService.updateNonConformity(id, dto.getDescription(), dto.getGravite());
+        NonConformity updated = nonConformityService.updateNonConformity(id, dto.getDescription(), dto.getGravite(), dto.getMessageClient());
         return updated != null ? ResponseEntity.ok(toDTO(updated)) : ResponseEntity.notFound().build();
     }
 
@@ -77,6 +84,6 @@ public class NonConformityController {
     }
 
     private NonConformityDTO toDTO(NonConformity nc) {
-        return new NonConformityDTO(nc.getId(), nc.getRetour().getId(), nc.getDescription(), nc.getGravite(), nc.getDateCreation(), nc.getDateModification());
+        return new NonConformityDTO(nc.getId(), nc.getRetour().getId(), nc.getDescription(), nc.getGravite(), nc.getMessageClient(), nc.getDateCreation(), nc.getDateModification());
     }
 }

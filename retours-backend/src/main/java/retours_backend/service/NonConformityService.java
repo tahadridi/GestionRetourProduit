@@ -33,11 +33,12 @@ public class NonConformityService {
         return nonConformityRepository.findByGravite(gravite);
     }
 
-    public NonConformity updateNonConformity(Long id, String description, Severity gravite) {
+    public NonConformity updateNonConformity(Long id, String description, Severity gravite, String messageClient) {
         NonConformity nc = findById(id);
         if (nc != null) {
             nc.setDescription(description);
             nc.setGravite(gravite);
+            nc.setMessageClient(messageClient);
             return nonConformityRepository.save(nc);
         }
         return null;

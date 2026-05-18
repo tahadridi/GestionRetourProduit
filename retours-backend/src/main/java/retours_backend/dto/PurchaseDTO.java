@@ -1,5 +1,6 @@
 package retours_backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -10,7 +11,10 @@ public class PurchaseDTO {
     private Long productId;
     private String productName;
     private String productCode;
+
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime purchaseDate;
+
     private String serialNumber;
     private BigDecimal pricePaid;
     private String status;

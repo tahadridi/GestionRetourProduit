@@ -1,6 +1,6 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ProductService } from '../../services/product.service';
 import { Product } from '../../models';
@@ -49,9 +49,16 @@ import { AuthService } from '../../services/auth.service';
           <div class="product-info">
             <!-- Price -->
             <div class="price-row">
-              <span class="price">\${{ product.prix | number:'1.2-2' }}</span>
+              <span class="price">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="6" width="20" height="12" rx="2"/>
+                  <circle cx="12" cy="12" r="2.5"/>
+                  <path d="M6 8h2M16 16h2"/>
+                </svg>
+                {{ product.prix | number:'1.2-2' }} TND
+              </span>
               <span class="old-price" *ngIf="product.stockActuel <= 5 && product.stockActuel > 0">
-                \${{ (product.prix * 1.2) | number:'1.2-2' }}
+                {{ (product.prix * 1.2) | number:'1.2-2' }} TND
               </span>
             </div>
 
@@ -69,7 +76,7 @@ import { AuthService } from '../../services/auth.service';
 
             <!-- Buy Button -->
             <button 
-              (click)="buyProduct(product)" 
+              (click)="openBuyModal(product)" 
               class="btn-buy"
               [disabled]="!isInStock(product)">
               {{ isInStock(product) ? 'Acheter maintenant' : 'Indisponible' }}
@@ -129,6 +136,60 @@ import { AuthService } from '../../services/auth.service';
             Publier l'avis
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- Buy Confirmation Modal -->
+    <div *ngIf="showBuyModal" class="modal-overlay" (click)="!buyLoading && closeBuyModal()">
+      <div class="modal-card buy-modal-card" (click)="$event.stopPropagation()">
+
+        <!-- Success state -->
+        <div *ngIf="buySuccess" class="buy-success-state">
+          <div class="buy-success-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <h3>Achat réussi !</h3>
+          <p><strong>{{ buyProduct?.nom }}</strong> a été ajouté à vos produits.</p>
+          <button class="btn-primary" (click)="goToMyProducts()">Voir mes produits</button>
+        </div>
+
+        <!-- Confirm state -->
+        <div *ngIf="!buySuccess">
+          <div class="modal-header">
+            <div style="display:flex;align-items:center;gap:10px">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+              <h3>Confirmer l'achat</h3>
+            </div>
+            <button class="modal-close" (click)="closeBuyModal()" [disabled]="buyLoading">×</button>
+          </div>
+          <div class="modal-body" *ngIf="buyProduct">
+            <div class="buy-product-preview">
+              <div class="buy-product-img"
+                   [style.background-image]="buyProduct.imageUrl ? 'url(' + buyProduct.imageUrl + ')' : 'none'"
+                   [class.no-img]="!buyProduct.imageUrl">
+                <svg *ngIf="!buyProduct.imageUrl" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>
+              </div>
+              <div class="buy-product-info">
+                <div class="buy-product-name">{{ buyProduct.nom }}</div>
+                <div class="buy-product-code">{{ buyProduct.code }}</div>
+                <div class="buy-product-stock">{{ buyProduct.stockActuel }} unité(s) disponible(s)</div>
+              </div>
+            </div>
+            <div class="buy-price-row">
+              <span>Prix total</span>
+              <span class="buy-price-val">{{ buyProduct.prix | number:'1.2-2' }} TND</span>
+            </div>
+            <div *ngIf="buyMsg" class="buy-msg-error">{{ buyMsg }}</div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" (click)="closeBuyModal()" [disabled]="buyLoading">Annuler</button>
+            <button class="btn-primary" (click)="confirmBuyProduct()" [disabled]="buyLoading">
+              <svg *ngIf="!buyLoading" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              {{ buyLoading ? 'Traitement…' : "Confirmer l'achat" }}
+            </button>
+          </div>
+        </div>
+
       </div>
     </div>
   `,
@@ -558,6 +619,23 @@ import { AuthService } from '../../services/auth.service';
       cursor: not-allowed;
     }
 
+    /* Buy modal */
+    .buy-modal-card { max-width: 420px; }
+    .buy-product-preview { display: flex; gap: 14px; align-items: center; padding: 1rem; background: #F8F8F8; border-radius: 12px; margin-bottom: 1rem; }
+    .buy-product-img { width: 72px; height: 72px; border-radius: 10px; background-size: cover; background-position: center; background-color: transparent; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #BDBDBD; }
+    .buy-product-img.no-img { background-color: transparent; }
+    .buy-product-info { display: flex; flex-direction: column; gap: 3px; }
+    .buy-product-name { font-size: 15px; font-weight: 600; color: #111; }
+    .buy-product-code { font-size: 12px; color: #888; font-family: monospace; }
+    .buy-product-stock { font-size: 12px; color: #16A34A; font-weight: 500; margin-top: 2px; }
+    .buy-price-row { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; background: #F0FDF4; border-radius: 10px; border: 1px solid #BBF7D0; }
+    .buy-price-val { font-size: 20px; font-weight: 700; color: #111; }
+    .buy-msg-error { margin-top: 0.75rem; padding: 0.6rem 1rem; background: #FEF2F2; color: #DC2626; border-radius: 8px; font-size: 13px; }
+    .buy-success-state { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 2rem 1.5rem; text-align: center; }
+    .buy-success-icon { width: 64px; height: 64px; border-radius: 50%; background: #D1FAE5; color: #059669; display: flex; align-items: center; justify-content: center; }
+    .buy-success-state h3 { font-size: 18px; font-weight: 700; color: #111; }
+    .buy-success-state p { font-size: 14px; color: #6B7280; }
+
     /* Empty State */
     .empty-state {
       text-align: center;
@@ -624,12 +702,20 @@ export class ProductCatalogComponent implements OnInit {
     comment: ''
   };
 
+  // Buy modal
+  showBuyModal = false;
+  buyProduct: Product | null = null;
+  buyLoading = false;
+  buyMsg = '';
+  buySuccess = false;
+
   constructor(
     private productService: ProductService,
     private reviewService: ReviewService,
     private purchaseService: PurchaseService,
     private authService: AuthService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private router: Router
   ) {}
 
   ngOnInit(): void {
@@ -669,28 +755,55 @@ export class ProductCatalogComponent implements OnInit {
     });
   }
 
-  buyProduct(product: Product): void {
+  openBuyModal(product: Product): void {
     const currentUser = this.authService.getCurrentUser();
     if (!currentUser) {
-      alert('Vous devez être connecté pour acheter un produit');
+      this.router.navigate(['/login']);
       return;
     }
-    
-    if (!isInStock(product)) {
-      alert('Ce produit n\'est plus en stock');
-      return;
-    }
-    
-    // Create purchase
-    this.purchaseService.createPurchase(currentUser.id, product.id, product.prix).subscribe({
-      next: (purchase) => {
-        alert(`Achat réussi! ${product.nom} - ${product.prix} TND`);
-        // Reload products to update stock
+    if (!isInStock(product)) return;
+    this.buyProduct = product;
+    this.buyLoading = false;
+    this.buyMsg = '';
+    this.buySuccess = false;
+    this.showBuyModal = true;
+    this.cdr.detectChanges();
+  }
+
+  closeBuyModal(): void {
+    this.showBuyModal = false;
+    this.buyProduct = null;
+    this.buyLoading = false;
+    this.buyMsg = '';
+    this.buySuccess = false;
+    this.cdr.detectChanges();
+  }
+
+  goToMyProducts(): void {
+    this.closeBuyModal();
+    this.router.navigate(['/dashboard']);
+  }
+
+  confirmBuyProduct(): void {
+    const currentUser = this.authService.getCurrentUser();
+    if (!this.buyProduct || !currentUser) return;
+
+    this.buyLoading = true;
+    this.buyMsg = '';
+    this.cdr.detectChanges();
+
+    this.purchaseService.createPurchase(currentUser.id, this.buyProduct.id, this.buyProduct.prix).subscribe({
+      next: () => {
+        this.buyLoading = false;
+        this.buySuccess = true;
+        this.cdr.detectChanges();
+        // Reload products to update stock count
         this.loadProducts();
       },
       error: (err) => {
-        console.error('Error creating purchase:', err);
-        alert('Erreur lors de l\'achat. Veuillez réessayer.');
+        this.buyLoading = false;
+        this.buyMsg = '❌ ' + (err?.error?.message || err?.message || "Erreur lors de l'achat.");
+        this.cdr.detectChanges();
       }
     });
   }

@@ -32,6 +32,11 @@ public class NonConformityDTO {
     @Schema(description = "Niveau de gravité", example = "HAUTE")
     private Severity gravite;
 
+    @NotBlank(message = "Le message au client est obligatoire")
+    @Size(max = 2000, message = "Le message au client ne peut pas dépasser 2000 caractères")
+    @Schema(description = "Message destiné au client", example = "Le produit est accepté car la panne est couverte par la garantie.")
+    private String messageClient;
+
     @Schema(description = "Date de création")
     private LocalDateTime dateCreation;
 

@@ -4,6 +4,8 @@ import { RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
+import { CalendarEventService } from '../../services/calendar-event.service';
+import { ProductApiService, ProductDTO } from '../../services/product-api.service';
 
 // ── DTOs ──────────────────────────────────────────────────────────────────────
 interface ProductReturnDTO {
@@ -16,6 +18,9 @@ interface ProductReturnDTO {
   clientNom: string;
   raison: string;
   etatTraitement: 'INITIE' | 'EN_ATTENTE_QUALITE' | 'APPROUVE' | 'REJETE' | 'TRAITE';
+  product?: { imageUrl?: string };
+  imageUrl?: string;
+  productImageUrl?: string;
   imageRetourUrl?: string;
   dateCreation: string;
   dateDernierTraitement?: string;
@@ -26,10 +31,11 @@ interface NonConformityDTO {
   retourId: number;
   description: string;
   gravite: 'BASSE' | 'MOYENNE' | 'HAUTE' | 'CRITIQUE';
+  messageClient: string;
   dateCreation: string;
 }
 
-type ActiveView = 'home' | 'returns' | 'detail';
+type ActiveView = 'home' | 'returns' | 'detail' | 'calendar';
 
 @Component({
   selector: 'app-returns-list',
@@ -58,6 +64,10 @@ type ActiveView = 'home' | 'returns' | 'detail';
         Retours
         <span class="nav-badge" *ngIf="pendingCount > 0">{{ pendingCount }}</span>
       </button>
+      <button class="nav-item" [class.active]="view === 'calendar'" (click)="goToCalendar()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Calendrier
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -85,10 +95,7 @@ type ActiveView = 'home' | 'returns' | 'detail';
           <h1>Tableau de bord</h1>
           <p class="page-sub">Bienvenue{{ currentUser ? ', ' + currentUser.nom : '' }} — Vue d'ensemble qualité</p>
         </div>
-        <button class="btn-primary" (click)="loadReturns()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.08-4.43"/></svg>
-          Actualiser
-        </button>
+        
       </header>
 
       <!-- KPI Cards -->
@@ -153,6 +160,36 @@ type ActiveView = 'home' | 'returns' | 'detail';
           </div>
           <svg class="action-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </button>
+      </div>
+
+      <!-- Top products widgets -->
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px">
+        <div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 14px 8px;box-shadow:0 1px 2px rgba(0,0,0,0.04)" *ngIf="topPurchasedProducts.length > 0">
+          <h4 style="margin:0 0 10px 0">Top produits achetés</h4>
+          <div *ngFor="let t of topPurchasedProducts" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #F3F4F6">
+            <div style="width:40px;height:40px;background:#EFF6FF;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">
+              <img *ngIf="t.imageUrl; else qualityPurchasedFallback" [src]="t.imageUrl" [alt]="t.productName" style="width:100%;height:100%;object-fit:cover;display:block" />
+              <ng-template #qualityPurchasedFallback>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>
+              </ng-template>
+            </div>
+            <div style="flex:1"><div style="font-weight:600">{{ t.productName }}</div><div style="font-size:12px;color:#6B7280">{{ t.productCode }}</div></div>
+            <div style="text-align:right"><div style="font-weight:700">{{ t.count }}</div><div style="font-size:12px;color:#6B7280">achats</div></div>
+          </div>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 14px 8px;box-shadow:0 1px 2px rgba(0,0,0,0.04)" *ngIf="topReturnedProducts.length > 0">
+          <h4 style="margin:0 0 10px 0">Top retours produits</h4>
+          <div *ngFor="let t of topReturnedProducts" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #F3F4F6">
+            <div style="width:40px;height:40px;background:#FEE2E2;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">
+              <img *ngIf="t.imageUrl; else qualityReturnedFallback" [src]="t.imageUrl" [alt]="t.productName" style="width:100%;height:100%;object-fit:cover;display:block" />
+              <ng-template #qualityReturnedFallback>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8"/></svg>
+              </ng-template>
+            </div>
+            <div style="flex:1"><div style="font-weight:600">{{ t.productName }}</div><div style="font-size:12px;color:#6B7280">{{ t.productCode }}</div></div>
+            <div style="text-align:right"><div style="font-weight:700">{{ t.returns }}</div><div style="font-size:12px;color:#6B7280">retours</div></div>
+          </div>
+        </div>
       </div>
 
       <!-- Recent Returns -->
@@ -451,6 +488,10 @@ type ActiveView = 'home' | 'returns' | 'detail';
                   <span class="nc-date">{{ nc.dateCreation | date:'dd/MM/yyyy' }}</span>
                 </div>
                 <p class="nc-desc">{{ nc.description }}</p>
+                <div class="nc-client-message">
+                  <span class="nc-client-message-label">Message au client</span>
+                  <p>{{ nc.messageClient }}</p>
+                </div>
               </div>
             </div>
 
@@ -471,7 +512,11 @@ type ActiveView = 'home' | 'returns' | 'detail';
                   <option value="CRITIQUE">CRITIQUE</option>
                 </select>
               </div>
-              <button class="btn-primary" (click)="addNonConformity()" [disabled]="ncLoading || !ncDescription || !ncGravite">
+              <div class="field">
+                <label>Message au client <span class="req">*</span></label>
+                <textarea [(ngModel)]="ncMessageClient" rows="3" placeholder="Expliquez au client pourquoi la demande est acceptée ou refusée…" class="textarea-field"></textarea>
+              </div>
+              <button class="btn-primary" (click)="addNonConformity()" [disabled]="ncLoading || !ncDescription || !ncGravite || !ncMessageClient">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 {{ ncLoading ? 'Enregistrement...' : 'Ajouter' }}
               </button>
@@ -483,14 +528,103 @@ type ActiveView = 'home' | 'returns' | 'detail';
       </div>
     </div>
 
+    <!-- ═══ CALENDAR ════════════════════════════════════════════════ -->
+    <div *ngIf="view === 'calendar'" class="page-calendar">
+      <header class="page-header">
+        <div>
+          <h1>Calendrier</h1>
+          <p class="page-sub">Gérez vos événements et rendez-vous</p>
+        </div>
+        <button class="btn-primary" (click)="openCalendarModal()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nouvel événement
+        </button>
+      </header>
+
+      <div class="cal-outer">
+        <!-- Left: month nav + events -->
+        <div class="cal-left">
+          <div class="cal-month-nav">
+            <button class="cal-nav-btn" (click)="calPrevMonth()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <span class="cal-month-label">{{ calMonthYear }}</span>
+            <button class="cal-nav-btn" (click)="calNextMonth()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+
+          <div class="cal-events-panel" *ngIf="calSelectedDate">
+            <h4 class="cal-events-title">Événements du {{ formatCalDate(calSelectedDate) }}</h4>
+            <div class="cal-events-list">
+              <div class="cal-event-row" *ngFor="let e of getCalEvents(calSelectedDate)">
+                <div class="cal-event-time">{{ e.time }}</div>
+                <div class="cal-event-info">
+                  <div class="cal-event-name">{{ e.title }}</div>
+                  <div class="cal-event-desc" *ngIf="e.description">{{ e.description }}</div>
+                </div>
+                <button class="cal-event-del" (click)="deleteCalEvent(e.id)" title="Supprimer">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+              <div *ngIf="getCalEvents(calSelectedDate).length === 0" class="cal-no-events">
+                Aucun événement ce jour
+              </div>
+            </div>
+          </div>
+          <div class="cal-events-panel cal-events-empty" *ngIf="!calSelectedDate">
+            <p>Sélectionnez un jour pour voir les événements</p>
+          </div>
+        </div>
+
+        <!-- Right: calendar grid -->
+        <div class="cal-right">
+          <div class="cal-grid-wrap">
+            <div class="cal-day-hdr" *ngFor="let d of calWeekDays">{{ d }}</div>
+            <div *ngFor="let day of calDays" class="cal-cell"
+                 [class.other-month]="!day.currentMonth"
+                 [class.today]="day.isToday"
+                 [class.selected]="day.date === calSelectedDate"
+                 [class.has-events]="day.events.length > 0"
+                 (click)="calSelectDate(day.date)">
+              <span class="cal-num">{{ day.day }}</span>
+              <div class="cal-dots" *ngIf="day.events.length > 0">
+                <span class="cal-dot" *ngFor="let e of day.events.slice(0,3)"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- New event modal -->
+      <div class="cal-modal-overlay" *ngIf="calModalVisible" (click)="closeCalendarModal()">
+        <div class="cal-modal" (click)="$event.stopPropagation()">
+          <div class="cal-modal-head">
+            <h3>Nouvel événement</h3>
+            <button class="cal-modal-close" (click)="closeCalendarModal()">×</button>
+          </div>
+          <div class="cal-modal-body" *ngIf="calNewEvent">
+            <div class="cal-field"><label>Date *</label><input type="date" [(ngModel)]="calNewEvent.date" /></div>
+            <div class="cal-field"><label>Heure</label><input type="time" [(ngModel)]="calNewEvent.time" /></div>
+            <div class="cal-field"><label>Titre *</label><input [(ngModel)]="calNewEvent.title" placeholder="Réunion, inspection…" /></div>
+            <div class="cal-field"><label>Description</label><textarea [(ngModel)]="calNewEvent.description" rows="3" placeholder="Détails…"></textarea></div>
+          </div>
+          <div class="cal-modal-foot">
+            <button class="btn-ghost" (click)="closeCalendarModal()">Annuler</button>
+            <button class="btn-primary" (click)="saveCalEvent()">Enregistrer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </main>
 </div>
   `,
   styles: [`
     :host {
       display: block;
-      font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
-      background: #F0F4FF;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+      background: #FFFFFF;
       min-height: 100vh;
     }
 
@@ -502,27 +636,28 @@ type ActiveView = 'home' | 'returns' | 'detail';
 
     /* ── Sidebar ────────────────────────────────────────────────────── */
     .sidebar {
-      width: 230px;
-      min-width: 230px;
-      background: #1E3A5F;
+      width: 260px;
+      min-width: 260px;
+      background: #FFFFFF;
       display: flex;
       flex-direction: column;
       position: sticky;
       top: 0;
       height: 100vh;
+      border-right: 1px solid #E6EEF9;
     }
     .sidebar-brand {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 1.5rem 1.25rem 1.25rem;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
+      gap: 12px;
+      padding: 1.75rem 1.5rem 1.25rem;
+      border-bottom: 1px solid #F1F5F9;
     }
     .brand-icon {
-      width: 32px;
-      height: 32px;
+      width: 36px;
+      height: 36px;
       border-radius: 8px;
-      background: #3B82F6;
+      background: #00008B;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -530,49 +665,50 @@ type ActiveView = 'home' | 'returns' | 'detail';
       flex-shrink: 0;
     }
     .brand-name {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 700;
-      color: #fff;
+      color: #00008B;
       letter-spacing: -0.3px;
     }
     .sidebar-nav {
       flex: 1;
-      padding: 1rem 0.75rem;
+      padding: 1.25rem 1rem;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 6px;
     }
     .nav-item {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 0.65rem 0.85rem;
-      border-radius: 8px;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: rgba(255,255,255,0.55);
-      background: none;
+      gap: 12px;
+      padding: 0.7rem 0.95rem;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #0F172A;
+      background: transparent;
       border: none;
       cursor: pointer;
       text-align: left;
-      transition: all 0.15s;
+      transition: all 0.18s;
     }
-    .nav-item:hover { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.9); }
-    .nav-item.active { background: rgba(59,130,246,0.25); color: #93C5FD; }
+    .nav-item svg { color: #00008B; }
+    .nav-item:hover { background: #F8FAFF; color: #00008B; }
+    .nav-item.active { background: #E6F0FF; color: #00008B; }
     .nav-badge {
       margin-left: auto;
-      background: #EF4444;
+      background: #FF4757;
       color: white;
       font-size: 11px;
       font-weight: 700;
-      padding: 1px 7px;
+      padding: 2px 8px;
       border-radius: 20px;
-      min-width: 20px;
+      min-width: 24px;
       text-align: center;
     }
     .sidebar-footer {
-      padding: 1rem 0.75rem 1.25rem;
-      border-top: 1px solid rgba(255,255,255,0.08);
+      padding: 1.25rem 1rem 1.5rem;
+      border-top: 1px solid #F1F5F9;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -580,47 +716,48 @@ type ActiveView = 'home' | 'returns' | 'detail';
     .user-chip {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
     }
     .user-avatar {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      background: #3B82F6;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: #E6F0FF;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
-      color: white;
+      color: #00008B;
       flex-shrink: 0;
     }
-    .user-info { display: flex; flex-direction: column; gap: 1px; }
-    .user-name { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9); }
-    .user-role { font-size: 11px; color: rgba(255,255,255,0.4); }
+    .user-info { display: flex; flex-direction: column; gap: 2px; }
+    .user-name { font-size: 13.5px; font-weight: 700; color: #0F172A; }
+    .user-role { font-size: 12px; color: #64748B; }
     .logout-btn {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 0.5rem 0.85rem;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 500;
-      color: rgba(255,255,255,0.45);
-      background: none;
-      border: none;
+      padding: 0.65rem 1rem;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #0F172A;
+      background: transparent;
+      border: 1px solid #E6EEF9;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.18s;
       width: 100%;
     }
-    .logout-btn:hover { background: rgba(239,68,68,0.15); color: #FCA5A5; }
+    .logout-btn:hover { background: #FFF3F4; color: #C0262E; border-color: #FECACA; }
 
     /* ── Main ───────────────────────────────────────────────────────── */
     .main {
       flex: 1;
       overflow-y: auto;
-      padding: 2rem 2.5rem;
+      padding: 2.5rem 3rem;
       min-height: 100vh;
+      background: #FAFBFC;
     }
 
     /* ── Loading ────────────────────────────────────────────────────── */
@@ -631,21 +768,21 @@ type ActiveView = 'home' | 'returns' | 'detail';
       justify-content: center;
       min-height: 60vh;
       gap: 1rem;
-      color: #6B7280;
+      color: #64748B;
     }
     .spinner {
-      width: 36px;
-      height: 36px;
-      border: 3px solid #DBEAFE;
-      border-top-color: #3B82F6;
+      width: 40px;
+      height: 40px;
+      border: 3px solid #E2E8F0;
+      border-top-color: #00008B;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }
     .spinner-sm {
       width: 18px;
       height: 18px;
-      border: 2px solid #DBEAFE;
-      border-top-color: #3B82F6;
+      border: 2px solid #E2E8F0;
+      border-top-color: #00008B;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
       display: inline-block;
@@ -659,135 +796,139 @@ type ActiveView = 'home' | 'returns' | 'detail';
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      margin-bottom: 2rem;
+      margin-bottom: 2.5rem;
       gap: 1rem;
     }
     .page-header h1 {
-      font-size: 22px;
+      font-size: 28px;
       font-weight: 700;
-      color: #111827;
-      letter-spacing: -0.4px;
-      margin: 0 0 4px;
+      color: #00008B;
+      letter-spacing: -0.5px;
+      margin: 0 0 6px;
     }
-    .page-sub { font-size: 13.5px; color: #6B7280; margin: 0; }
+    .page-sub { font-size: 14px; color: #64748B; margin: 0; font-weight: 500; }
 
     /* ── Buttons ────────────────────────────────────────────────────── */
     .btn-primary {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 0.55rem 1.1rem;
-      background: #3B82F6;
+      gap: 8px;
+      padding: 0.7rem 1.3rem;
+      background: #00008B;
       color: white;
       border: none;
-      border-radius: 8px;
-      font-size: 13.5px;
+      border-radius: 10px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s;
+      transition: all 0.2s;
     }
-    .btn-primary:hover { background: #2563EB; }
-    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary:hover { background: #000063; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 139, 0.15); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
     .back-btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 0.5rem 1rem;
+      gap: 8px;
+      padding: 0.65rem 1.1rem;
       background: white;
-      color: #374151;
-      border: 1px solid #E5E7EB;
-      border-radius: 8px;
-      font-size: 13.5px;
+      color: #00008B;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 10px;
+      font-size: 14px;
       font-weight: 500;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.2s;
     }
-    .back-btn:hover { border-color: #3B82F6; color: #3B82F6; }
+    .back-btn:hover { border-color: #00008B; background: #F8F9FF; }
 
     /* ── KPI row ────────────────────────────────────────────────────── */
     .kpi-row {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 14px;
-      margin-bottom: 1.75rem;
+      gap: 16px;
+      margin-bottom: 2rem;
     }
     .kpi-card {
       background: white;
-      border-radius: 14px;
-      border: 1px solid #E5E7EB;
-      padding: 1.2rem 1.25rem;
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
+      padding: 1.5rem;
       display: flex;
       align-items: center;
-      gap: 1rem;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      gap: 1.2rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      transition: all 0.2s;
+    }
+    .kpi-card:hover {
+      box-shadow: 0 4px 12px rgba(0, 0, 139, 0.08);
+      transform: translateY(-2px);
     }
     .kpi-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 10px;
+      width: 50px;
+      height: 50px;
+      border-radius: 12px;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
     }
-    .kpi-icon-blue { background: #DBEAFE; color: #3B82F6; }
+    .kpi-icon-blue { background: #F0F4FF; color: #00008B; }
     .kpi-icon-orange { background: #FEF3C7; color: #D97706; }
-    .kpi-icon-green { background: #D1FAE5; color: #059669; }
+    .kpi-icon-green { background: #DCFCE7; color: #16A34A; }
     .kpi-icon-red { background: #FEE2E2; color: #DC2626; }
-    .kpi-body { display: flex; flex-direction: column; gap: 2px; }
+    .kpi-body { display: flex; flex-direction: column; gap: 4px; }
     .kpi-value {
-      font-size: 26px;
+      font-size: 28px;
       font-weight: 700;
-      color: #111827;
+      color: #00008B;
       line-height: 1;
     }
     .kpi-value.kpi-warn { color: #D97706; }
-    .kpi-value.kpi-ok { color: #059669; }
+    .kpi-value.kpi-ok { color: #16A34A; }
     .kpi-value.kpi-danger { color: #DC2626; }
-    .kpi-label { font-size: 12px; color: #9CA3AF; font-weight: 500; }
+    .kpi-label { font-size: 13px; color: #64748B; font-weight: 600; }
 
     /* ── Quick actions ──────────────────────────────────────────────── */
     .quick-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 2rem;
+      gap: 16px;
+      margin-bottom: 2.5rem;
     }
     .action-card {
       display: flex;
       align-items: center;
-      gap: 1rem;
+      gap: 1.2rem;
       background: white;
-      border: 1px solid #E5E7EB;
-      border-radius: 14px;
-      padding: 1.1rem 1.25rem;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 1.3rem;
       cursor: pointer;
       text-align: left;
-      transition: all 0.15s;
+      transition: all 0.2s;
     }
     .action-card:hover {
-      border-color: #BFDBFE;
-      transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(59,130,246,0.08);
+      border-color: #00008B;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 16px rgba(0, 0, 139, 0.1);
     }
-    .action-card.accent { border-color: #BFDBFE; background: #EFF6FF; }
-    .action-card.accent:hover { border-color: #3B82F6; }
+    .action-card.accent { border-color: #00008B; background: #F8F9FF; }
     .action-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
-      background: #EFF6FF;
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #F0F4FF;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      color: #3B82F6;
+      color: #00008B;
     }
-    .action-card.accent .action-icon { background: #DBEAFE; }
-    .action-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-    .action-text strong { font-size: 14px; font-weight: 600; color: #111827; }
-    .action-text span { font-size: 12.5px; color: #6B7280; }
-    .action-arrow { color: #D1D5DB; flex-shrink: 0; }
+    .action-card.accent .action-icon { background: #E0E8FF; }
+    .action-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .action-text strong { font-size: 15px; font-weight: 700; color: #00008B; }
+    .action-text span { font-size: 13px; color: #64748B; }
+    .action-arrow { color: #CBD5E1; flex-shrink: 0; }
 
     /* ── Recent section ─────────────────────────────────────────────── */
     .recent-section { }
@@ -795,90 +936,92 @@ type ActiveView = 'home' | 'returns' | 'detail';
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 0.75rem;
+      margin-bottom: 1.2rem;
     }
-    .section-head h2 { font-size: 16px; font-weight: 600; color: #111827; margin: 0; }
+    .section-head h2 { font-size: 17px; font-weight: 700; color: #00008B; margin: 0; }
     .link-btn {
-      font-size: 13px;
-      color: #3B82F6;
+      font-size: 14px;
+      color: #00008B;
       background: none;
       border: none;
       cursor: pointer;
-      font-weight: 500;
+      font-weight: 600;
     }
-    .link-btn:hover { text-decoration: underline; }
+    .link-btn:hover { opacity: 0.8; }
 
     /* Recent toolbar */
     .recent-toolbar {
       display: flex;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 0.85rem;
+      gap: 10px;
+      margin-bottom: 1rem;
       flex-wrap: wrap;
     }
     .search-wrap-sm {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       background: white;
-      border: 1.5px solid #E5E7EB;
-      border-radius: 9px;
-      padding: 0.5rem 0.85rem;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
       flex: 1;
-      min-width: 180px;
-      max-width: 300px;
+      min-width: 200px;
+      max-width: 320px;
     }
-    .search-wrap-sm svg { color: #9CA3AF; flex-shrink: 0; }
-    .search-wrap-sm input { border: none; outline: none; font-size: 13px; font-family: inherit; color: #111827; width: 100%; background: transparent; }
+    .search-wrap-sm svg { color: #94A3B8; flex-shrink: 0; }
+    .search-wrap-sm input { border: none; outline: none; font-size: 14px; font-family: inherit; color: #0F172A; width: 100%; background: transparent; }
+    .search-wrap-sm input::placeholder { color: #94A3B8; }
     .filter-select {
-      padding: 0.5rem 0.75rem;
-      border: 1.5px solid #E5E7EB;
-      border-radius: 9px;
-      font-size: 13px;
+      padding: 0.65rem 1rem;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 10px;
+      font-size: 14px;
       font-family: inherit;
-      color: #374151;
+      color: #334155;
       background: white;
       cursor: pointer;
       outline: none;
+      font-weight: 500;
     }
-    .filter-select:focus { border-color: #3B82F6; }
+    .filter-select:focus { border-color: #00008B; }
     .sort-btn-sm {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 0.5rem 0.85rem;
+      padding: 0.65rem 1rem;
       background: white;
-      border: 1.5px solid #E5E7EB;
-      border-radius: 9px;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: #374151;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #334155;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.2s;
       white-space: nowrap;
     }
-    .sort-btn-sm:hover { border-color: #3B82F6; color: #3B82F6; }
+    .sort-btn-sm:hover { border-color: #00008B; color: #00008B; }
 
     /* ── Tables ─────────────────────────────────────────────────────── */
     .recent-table, .returns-table {
       background: white;
-      border-radius: 14px;
-      border: 1px solid #E5E7EB;
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
       overflow: hidden;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
     }
     .history-table { opacity: 0.85; }
-    .history-row { background: #FAFAFA; }
-    .history-row:hover { background: #F0F7FF !important; }
+    .history-row { background: #F8FAFC; }
+    .history-row:hover { background: #F0F4FF !important; }
 
     .recent-table-head, .table-head {
       display: grid;
-      padding: 0.75rem 1.25rem;
-      background: #F9FAFB;
-      border-bottom: 1px solid #E5E7EB;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: #6B7280;
+      padding: 0.9rem 1.5rem;
+      background: #F8FAFC;
+      border-bottom: 1px solid #E2E8F0;
+      font-size: 12px;
+      font-weight: 700;
+      color: #64748B;
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
@@ -886,63 +1029,64 @@ type ActiveView = 'home' | 'returns' | 'detail';
     .table-head { grid-template-columns: 1.4fr 1.6fr 1.2fr 2fr 1.4fr 1fr 1fr; }
     .recent-table-row, .table-row {
       display: grid;
-      padding: 0.85rem 1.25rem;
-      border-bottom: 1px solid #F3F4F6;
-      font-size: 13.5px;
-      color: #374151;
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid #F1F5F9;
+      font-size: 14px;
+      color: #334155;
       align-items: center;
       cursor: pointer;
-      transition: background 0.1s;
+      transition: all 0.15s;
     }
     .recent-table-row { grid-template-columns: 1.5fr 2fr 2fr 1.5fr 1.2fr; }
     .table-row { grid-template-columns: 1.4fr 1.6fr 1.2fr 2fr 1.4fr 1fr 1fr; }
     .recent-table-row:last-child, .table-row:last-child { border-bottom: none; }
-    .recent-table-row:hover, .table-row:hover { background: #F0F7FF; }
-    .td-mono { font-family: 'Courier New', monospace; font-size: 11.5px; color: #6B7280; }
-    .td-product { font-weight: 600; color: #111827; }
-    .td-client { color: #374151; }
-    .td-raison { color: #6B7280; font-size: 13px; }
-    .td-date { color: #9CA3AF; font-size: 12.5px; }
-    .td-actions { display: flex; gap: 6px; align-items: center; }
+    .recent-table-row:hover, .table-row:hover { background: #F8F9FF; }
+    .td-mono { font-family: 'Courier New', monospace; font-size: 12.5px; color: #64748B; }
+    .td-product { font-weight: 700; color: #00008B; }
+    .td-client { color: #334155; font-weight: 500; }
+    .td-raison { color: #64748B; font-size: 13.5px; }
+    .td-date { color: #94A3B8; font-size: 13px; }
+    .td-actions { display: flex; gap: 8px; align-items: center; }
 
     /* ── Returns toolbar ────────────────────────────────────────────── */
     .returns-toolbar {
       display: flex;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 1.25rem;
+      gap: 12px;
+      margin-bottom: 1.5rem;
       flex-wrap: wrap;
     }
     .search-wrap {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       background: white;
-      border: 1.5px solid #E5E7EB;
+      border: 1.5px solid #E2E8F0;
       border-radius: 10px;
-      padding: 0.6rem 1rem;
+      padding: 0.75rem 1.1rem;
       flex: 1;
-      min-width: 260px;
-      max-width: 440px;
+      min-width: 280px;
+      max-width: 480px;
     }
-    .search-wrap svg { color: #9CA3AF; flex-shrink: 0; }
-    .search-wrap input { border: none; outline: none; font-size: 13.5px; font-family: inherit; color: #111827; width: 100%; background: transparent; }
+    .search-wrap svg { color: #94A3B8; flex-shrink: 0; }
+    .search-wrap input { border: none; outline: none; font-size: 14px; font-family: inherit; color: #0F172A; width: 100%; background: transparent; }
+    .search-wrap input::placeholder { color: #94A3B8; }
     .sort-btn {
       display: flex;
       align-items: center;
-      gap: 7px;
-      padding: 0.6rem 1rem;
+      gap: 8px;
+      padding: 0.75rem 1.1rem;
       background: white;
-      border: 1.5px solid #E5E7EB;
+      border: 1.5px solid #E2E8F0;
       border-radius: 10px;
-      font-size: 13px;
-      font-weight: 500;
-      color: #374151;
+      font-size: 14px;
+      font-weight: 600;
+      color: #334155;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.2s;
       white-space: nowrap;
     }
-    .sort-btn:hover { border-color: #3B82F6; color: #3B82F6; }
+    .sort-btn:hover { border-color: #00008B; color: #00008B; }
 
     /* ── Section blocks ─────────────────────────────────────────────── */
     .section-block { }
@@ -950,78 +1094,81 @@ type ActiveView = 'home' | 'returns' | 'detail';
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 0.75rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid #E2E8F0;
     }
     .section-block-head.clickable { cursor: pointer; }
     .section-block-title {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      color: #111827;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #00008B;
     }
     .section-dot {
-      width: 8px;
-      height: 8px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
       flex-shrink: 0;
     }
-    .active-dot { background: #F59E0B; }
-    .history-dot { background: #9CA3AF; }
+    .active-dot { background: #F97316; }
+    .history-dot { background: #94A3B8; }
     .section-count {
-      background: #F3F4F6;
-      color: #6B7280;
-      font-size: 11.5px;
+      background: #F1F5F9;
+      color: #64748B;
+      font-size: 12px;
       font-weight: 700;
-      padding: 1px 8px;
+      padding: 2px 10px;
       border-radius: 20px;
     }
     .collapse-btn {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       background: none;
-      border: 1px solid #E5E7EB;
+      border: 1px solid #E2E8F0;
       border-radius: 8px;
-      padding: 0.35rem 0.75rem;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: #6B7280;
+      padding: 0.4rem 0.85rem;
+      font-size: 13px;
+      font-weight: 600;
+      color: #64748B;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.2s;
     }
-    .collapse-btn:hover { border-color: #3B82F6; color: #3B82F6; }
+    .collapse-btn:hover { border-color: #00008B; color: #00008B; }
     .empty-state-sm {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 1.25rem 1.5rem;
+      gap: 12px;
+      padding: 1.5rem;
       background: white;
-      border: 1px solid #E5E7EB;
-      border-radius: 14px;
-      color: #9CA3AF;
-      font-size: 13.5px;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      color: #94A3B8;
+      font-size: 14px;
     }
 
     /* ── Icon buttons ───────────────────────────────────────────────── */
     .icon-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
       border: none;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
       transition: all 0.15s;
+      font-weight: 600;
     }
-    .icon-btn.green { background: #D1FAE5; color: #059669; }
-    .icon-btn.green:hover:not(:disabled) { background: #059669; color: white; }
+    .icon-btn.green { background: #DCFCE7; color: #16A34A; }
+    .icon-btn.green:hover:not(:disabled) { background: #16A34A; color: white; }
     .icon-btn.red { background: #FEE2E2; color: #DC2626; }
     .icon-btn.red:hover:not(:disabled) { background: #DC2626; color: white; }
-    .icon-btn.blue { background: #DBEAFE; color: #3B82F6; }
-    .icon-btn.blue:hover:not(:disabled) { background: #3B82F6; color: white; }
+    .icon-btn.blue { background: #E0E8FF; color: #00008B; }
+    .icon-btn.blue:hover:not(:disabled) { background: #00008B; color: white; }
     .icon-btn:disabled, .icon-btn.locked {
       opacity: 0.35;
       cursor: not-allowed;
@@ -1032,38 +1179,39 @@ type ActiveView = 'home' | 'returns' | 'detail';
     .status-badge {
       display: inline-flex;
       align-items: center;
-      padding: 3px 10px;
+      padding: 4px 12px;
       border-radius: 20px;
-      font-size: 11.5px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 700;
       white-space: nowrap;
+      letter-spacing: 0.3px;
     }
-    .status-badge.lg { font-size: 13px; padding: 5px 14px; }
-    .status-initie { background: #F3F4F6; color: #6B7280; }
-    .status-attente { background: #FEF3C7; color: #D97706; }
-    .status-approuve { background: #D1FAE5; color: #059669; }
+    .status-badge.lg { font-size: 14px; padding: 6px 16px; }
+    .status-initie { background: #F1F5F9; color: #64748B; }
+    .status-attente { background: #FEF3C7; color: #B45309; }
+    .status-approuve { background: #DCFCE7; color: #16A34A; }
     .status-rejete { background: #FEE2E2; color: #DC2626; }
-    .status-traite { background: #DBEAFE; color: #3B82F6; }
+    .status-traite { background: #E0E8FF; color: #00008B; }
 
     /* ── Gravite badges ─────────────────────────────────────────────── */
     .gravite-badge {
       display: inline-flex;
       align-items: center;
-      padding: 2px 9px;
+      padding: 3px 10px;
       border-radius: 20px;
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.3px;
     }
-    .gravite-basse { background: #D1FAE5; color: #059669; }
-    .gravite-moyenne { background: #FEF3C7; color: #D97706; }
+    .gravite-basse { background: #DCFCE7; color: #16A34A; }
+    .gravite-moyenne { background: #FEF3C7; color: #B45309; }
     .gravite-haute { background: #FEE2E2; color: #DC2626; }
-    .gravite-critique { background: #7F1D1D; color: #FCA5A5; }
+    .gravite-critique { background: #450A0A; color: #FCA5A5; }
 
     /* ── Filter tabs ────────────────────────────────────────────────── */
     .filter-tabs {
       display: flex;
-      gap: 4px;
+      gap: 6px;
       margin-bottom: 1.5rem;
       flex-wrap: wrap;
     }
@@ -1071,22 +1219,22 @@ type ActiveView = 'home' | 'returns' | 'detail';
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 0.45rem 0.9rem;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 500;
-      color: #6B7280;
+      padding: 0.55rem 1.1rem;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #64748B;
       background: white;
-      border: 1px solid #E5E7EB;
+      border: 1.5px solid #E2E8F0;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.2s;
     }
-    .tab:hover { border-color: #BFDBFE; color: #3B82F6; }
-    .tab.active { background: #3B82F6; color: white; border-color: #3B82F6; }
+    .tab:hover { border-color: #00008B; color: #00008B; }
+    .tab.active { background: #00008B; color: white; border-color: #00008B; }
     .tab-count {
       background: rgba(0,0,0,0.1);
       border-radius: 20px;
-      padding: 0 6px;
+      padding: 0 8px;
       font-size: 11px;
       font-weight: 700;
     }
@@ -1096,14 +1244,15 @@ type ActiveView = 'home' | 'returns' | 'detail';
     .error-banner {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 0.85rem 1.1rem;
-      background: #FEF2F2;
+      gap: 10px;
+      padding: 1rem 1.25rem;
+      background: #FEE2E2;
       border: 1px solid #FECACA;
-      border-radius: 10px;
+      border-radius: 12px;
       color: #DC2626;
-      font-size: 13.5px;
-      margin-bottom: 1rem;
+      font-size: 14px;
+      margin-bottom: 1.25rem;
+      font-weight: 500;
     }
 
     /* ── Empty state ────────────────────────────────────────────────── */
@@ -1113,212 +1262,285 @@ type ActiveView = 'home' | 'returns' | 'detail';
       align-items: center;
       justify-content: center;
       padding: 3rem;
-      color: #9CA3AF;
-      gap: 0.75rem;
+      color: #94A3B8;
+      gap: 1rem;
       background: white;
-      border-radius: 14px;
-      border: 1px solid #E5E7EB;
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
     }
-    .empty-state p { font-size: 14px; margin: 0; }
+    .empty-state p { font-size: 15px; margin: 0; }
 
     /* ── Detail layout ──────────────────────────────────────────────── */
     .detail-layout {
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
+      gap: 1.5rem;
     }
-    .detail-main { display: flex; flex-direction: column; gap: 1.25rem; }
-    .detail-header-right { display: flex; align-items: center; gap: 10px; }
+    .detail-main { display: flex; flex-direction: column; gap: 1.5rem; }
+    .detail-header-right { display: flex; align-items: center; gap: 12px; }
 
     /* ── Detail card ────────────────────────────────────────────────── */
     .detail-card {
       background: white;
-      border-radius: 14px;
-      border: 1px solid #E5E7EB;
-      padding: 1.5rem;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
+      padding: 1.75rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
     }
     .detail-card-title {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 14px;
+      gap: 10px;
+      font-size: 15px;
       font-weight: 700;
-      color: #111827;
-      margin-bottom: 1.25rem;
-      padding-bottom: 0.75rem;
-      border-bottom: 1px solid #F3F4F6;
+      color: #00008B;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 2px solid #F1F5F9;
     }
 
     /* ── Info grid ──────────────────────────────────────────────────── */
     .info-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 1rem;
+      gap: 1.5rem;
     }
     .info-row {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 5px;
     }
     .info-row.full { grid-column: 1 / -1; }
-    .info-label { font-size: 11.5px; font-weight: 600; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.4px; }
-    .info-val { font-size: 14px; color: #111827; font-weight: 500; }
-    .mono { font-family: 'Courier New', monospace; font-size: 13px; }
+    .info-label { font-size: 12px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; }
+    .info-val { font-size: 15px; color: #0F172A; font-weight: 600; }
+    .mono { font-family: 'Courier New', monospace; font-size: 14px; }
     .code-chip {
       display: inline-block;
-      background: #F3F4F6;
-      color: #6B7280;
-      font-size: 11px;
-      padding: 1px 7px;
-      border-radius: 4px;
-      margin-left: 6px;
+      background: #F1F5F9;
+      color: #64748B;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-left: 8px;
       font-family: monospace;
+      font-weight: 500;
     }
 
     /* ── Return image ───────────────────────────────────────────────── */
     .detail-image-section {
-      margin-top: 1.25rem;
+      margin-top: 1.5rem;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
     }
     .return-img {
-      max-width: 320px;
-      max-height: 240px;
-      border-radius: 10px;
-      border: 1px solid #E5E7EB;
+      max-width: 360px;
+      max-height: 270px;
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
       object-fit: cover;
     }
 
     /* ── Action buttons ─────────────────────────────────────────────── */
     .action-buttons {
       display: flex;
-      gap: 10px;
+      gap: 12px;
       flex-wrap: wrap;
     }
     .btn-action {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 0.6rem 1.25rem;
-      border-radius: 8px;
-      font-size: 13.5px;
-      font-weight: 600;
+      gap: 8px;
+      padding: 0.75rem 1.5rem;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
       border: none;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: all 0.2s;
     }
     .btn-action:disabled { opacity: 0.35; cursor: not-allowed; }
-    .btn-action.green { background: #D1FAE5; color: #059669; }
-    .btn-action.green:hover:not(:disabled) { background: #059669; color: white; }
+    .btn-action.green { background: #DCFCE7; color: #16A34A; }
+    .btn-action.green:hover:not(:disabled) { background: #16A34A; color: white; transform: translateY(-1px); }
     .btn-action.red { background: #FEE2E2; color: #DC2626; }
-    .btn-action.red:hover:not(:disabled) { background: #DC2626; color: white; }
-    .btn-action.orange { background: #FEF3C7; color: #D97706; }
-    .btn-action.orange:hover:not(:disabled) { background: #D97706; color: white; }
+    .btn-action.red:hover:not(:disabled) { background: #DC2626; color: white; transform: translateY(-1px); }
+    .btn-action.orange { background: #FEF3C7; color: #B45309; }
+    .btn-action.orange:hover:not(:disabled) { background: #B45309; color: white; transform: translateY(-1px); }
 
     /* Final status notice */
     .final-notice {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 0.65rem 1rem;
-      background: #F9FAFB;
-      border: 1px solid #E5E7EB;
-      border-radius: 8px;
-      font-size: 13px;
-      color: #6B7280;
-      margin-bottom: 0.75rem;
+      gap: 10px;
+      padding: 0.85rem 1.25rem;
+      background: #F1F5F9;
+      border: 1px solid #E2E8F0;
+      border-radius: 10px;
+      font-size: 14px;
+      color: #64748B;
+      margin-bottom: 1rem;
+      font-weight: 500;
     }
-    .final-notice strong { color: #374151; }
+    .final-notice strong { color: #334155; }
     .action-msg {
-      margin-top: 0.75rem;
-      padding: 0.6rem 1rem;
-      border-radius: 8px;
-      font-size: 13px;
-      background: #FEF2F2;
+      margin-top: 1rem;
+      padding: 0.75rem 1.25rem;
+      border-radius: 10px;
+      font-size: 14px;
+      background: #FEE2E2;
       color: #DC2626;
       border: 1px solid #FECACA;
+      font-weight: 500;
     }
     .action-msg.action-msg-ok {
-      background: #F0FDF4;
-      color: #059669;
-      border-color: #BBF7D0;
+      background: #DCFCE7;
+      color: #16A34A;
+      border-color: #86EFAC;
     }
 
     /* ── Non-conformities ───────────────────────────────────────────── */
     .nc-loading {
       display: flex;
       align-items: center;
-      color: #6B7280;
-      font-size: 13.5px;
-      padding: 0.5rem 0;
+      color: #64748B;
+      font-size: 14px;
+      padding: 1rem 0;
     }
     .nc-empty {
-      color: #9CA3AF;
-      font-size: 13.5px;
-      padding: 0.5rem 0;
+      color: #94A3B8;
+      font-size: 14px;
+      padding: 1rem 0;
       font-style: italic;
     }
     .nc-list {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
       margin-bottom: 1.5rem;
     }
     .nc-item {
-      background: #F9FAFB;
-      border: 1px solid #E5E7EB;
-      border-radius: 10px;
-      padding: 0.85rem 1rem;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 1rem;
     }
     .nc-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
     }
-    .nc-date { font-size: 11.5px; color: #9CA3AF; }
-    .nc-desc { font-size: 13.5px; color: #374151; margin: 0; line-height: 1.5; }
+    .nc-date { font-size: 12px; color: #94A3B8; font-weight: 500; }
+    .nc-desc { font-size: 14px; color: #334155; margin: 0; line-height: 1.6; font-weight: 500; }
     .nc-form {
-      border-top: 1px solid #F3F4F6;
-      padding-top: 1.25rem;
-      margin-top: 1rem;
+      border-top: 2px solid #F1F5F9;
+      padding-top: 1.5rem;
+      margin-top: 1.5rem;
     }
     .nc-form-title {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: #374151;
-      margin-bottom: 1rem;
+      font-size: 14px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 1.25rem;
     }
     .field {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      margin-bottom: 1rem;
+      gap: 6px;
+      margin-bottom: 1.25rem;
     }
     .field label {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: #374151;
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
     }
-    .req { color: #EF4444; }
+    .req { color: #DC2626; }
     .textarea-field, .select-field {
-      padding: 0.6rem 0.85rem;
-      border: 1px solid #D1D5DB;
-      border-radius: 8px;
-      font-size: 13.5px;
-      color: #111827;
+      padding: 0.75rem 1rem;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 10px;
+      font-size: 14px;
+      color: #0F172A;
       background: white;
       font-family: inherit;
-      transition: border-color 0.15s;
+      transition: all 0.2s;
       resize: vertical;
     }
     .textarea-field:focus, .select-field:focus {
       outline: none;
-      border-color: #3B82F6;
-      box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+      border-color: #00008B;
+      box-shadow: 0 0 0 3px rgba(0, 0, 139, 0.1);
     }
+
+    /* ── Calendar ───────────────────────────────────────────────────── */
+    .page-calendar { }
+    .cal-outer { display: grid; grid-template-columns: 360px 1fr; gap: 2rem; max-width: 1100px; align-items: start; }
+
+    /* Left panel */
+    .cal-left { display: flex; flex-direction: column; gap: 1.5rem; }
+    .cal-month-nav { display: flex; align-items: center; justify-content: space-between; background: white; border: 1px solid #E2E8F0; border-radius: 12px; padding: 1.25rem; }
+    .cal-month-label { font-size: 16px; font-weight: 700; color: #00008B; text-transform: capitalize; }
+    .cal-nav-btn { width: 36px; height: 36px; border: none; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; color: #334155; }
+    .cal-nav-btn:hover { background: #00008B; color: white; }
+    .cal-events-panel { background: white; border: 1px solid #E2E8F0; border-radius: 12px; padding: 1.5rem; min-height: 140px; }
+    .cal-events-panel.cal-events-empty { display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 14px; }
+    .cal-events-title { font-size: 15px; font-weight: 700; color: #00008B; margin: 0 0 1.25rem; }
+    .cal-events-list { display: flex; flex-direction: column; gap: 10px; }
+    .cal-event-row { display: flex; align-items: flex-start; gap: 12px; padding: 0.9rem 1.1rem; background: #F8F9FF; border-radius: 10px; border-left: 4px solid #00008B; }
+    .cal-event-time { font-size: 12px; font-weight: 700; color: #00008B; min-width: 50px; padding-top: 2px; }
+    .cal-event-info { flex: 1; }
+    .cal-event-name { font-size: 14px; font-weight: 700; color: #0F172A; }
+    .cal-event-desc { font-size: 13px; color: #64748B; margin-top: 2px; }
+    .cal-event-del { background: none; border: none; cursor: pointer; color: #CBD5E1; padding: 2px; border-radius: 4px; transition: color 0.15s; flex-shrink: 0; }
+    .cal-event-del:hover { color: #DC2626; }
+    .cal-no-events { font-size: 14px; color: #94A3B8; text-align: center; padding: 1rem 0; }
+
+    /* Right panel — grid */
+    .cal-right { background: white; border: 1px solid #E2E8F0; border-radius: 12px; padding: 1.5rem; }
+    .cal-grid-wrap { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+    .cal-day-hdr { text-align: center; font-size: 12px; font-weight: 700; color: #64748B; padding: 0.5rem 0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .cal-cell { aspect-ratio: 1; border: 1.5px solid #E2E8F0; border-radius: 10px; padding: 0.4rem; cursor: pointer; transition: all 0.2s; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; background: white; min-width: 0; }
+    .cal-cell:hover { border-color: #00008B; background: #F8F9FF; }
+    .cal-cell.other-month { opacity: 0.3; }
+    .cal-cell.today { background: #F0F4FF; border-color: #00008B; }
+    .cal-cell.selected { background: #00008B; border-color: #00008B; color: white; }
+    .cal-cell.has-events { border-color: #00008B; }
+    .cal-num { font-size: 13px; font-weight: 700; }
+    .cal-dots { display: flex; gap: 2px; margin-top: auto; }
+    .cal-dot { width: 5px; height: 5px; border-radius: 50%; background: #00008B; }
+    .cal-cell.selected .cal-dot { background: white; }
+
+    /* Calendar modal */
+    .cal-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+    .cal-modal { background: white; border-radius: 16px; width: 440px; max-width: 95vw; box-shadow: 0 20px 60px rgba(0,0,0,0.15); }
+    .cal-modal-head { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem; border-bottom: 1px solid #F1F5F9; }
+    .cal-modal-head h3 { font-size: 17px; font-weight: 700; color: #00008B; margin: 0; }
+    .cal-modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: #94A3B8; line-height: 1; }
+    .cal-modal-close:hover { color: #334155; }
+    .cal-modal-body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem; }
+    .cal-field { display: flex; flex-direction: column; gap: 6px; }
+    .cal-field label { font-size: 14px; font-weight: 700; color: #334155; }
+    .cal-field input, .cal-field textarea { padding: 0.75rem 1rem; border: 1.5px solid #E2E8F0; border-radius: 10px; font-size: 14px; font-family: inherit; color: #0F172A; outline: none; transition: all 0.2s; resize: vertical; }
+    .cal-field input::placeholder, .cal-field textarea::placeholder { color: #94A3B8; }
+    .cal-field input:focus, .cal-field textarea:focus { border-color: #00008B; box-shadow: 0 0 0 3px rgba(0, 0, 139, 0.1); }
+    .cal-modal-foot { display: flex; justify-content: flex-end; gap: 12px; padding: 1.25rem 1.5rem; border-top: 1px solid #F1F5F9; }
+
+    /* Button variants */
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0.7rem 1.3rem;
+      background: white;
+      color: #334155;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-ghost:hover { border-color: #00008B; color: #00008B; }
   `]
 })
 export class ReturnsListComponent implements OnInit {
@@ -1348,6 +1570,12 @@ export class ReturnsListComponent implements OnInit {
   approvedCount = 0;
   rejectedCount = 0;
 
+  // Top products widgets
+  productCatalog: ProductDTO[] = [];
+  allPurchases: any[] = [];
+  topPurchasedProducts: any[] = [];
+  topReturnedProducts: any[] = [];
+
   selectedReturn: ProductReturnDTO | null = null;
   actionLoading = false;
   actionMsg = '';
@@ -1356,6 +1584,7 @@ export class ReturnsListComponent implements OnInit {
   loadingNC = false;
   ncDescription = '';
   ncGravite = '';
+  ncMessageClient = '';
   ncLoading = false;
   ncMsg = '';
 
@@ -1363,16 +1592,22 @@ export class ReturnsListComponent implements OnInit {
   // ── Constructor ────────────────────────────────────────────────────────────
   constructor(
     private authService: AuthService,
+    private productService: ProductApiService,
     private http: HttpClient,
     private router: Router,
     private ngZone: NgZone,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private calendarEventService: CalendarEventService
   ) {}
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
   ngOnInit(): void {
     this.currentUser = this.authService.getCurrentUser();
     this.loadReturns();
+    this.loadPurchasesForAnalytics();
+    this.loadProducts();
+    this.generateCalendar();
+    this.loadCalendarEvents();
   }
 
   // ── Computed ───────────────────────────────────────────────────────────────
@@ -1390,6 +1625,12 @@ export class ReturnsListComponent implements OnInit {
   private updateComputedValues(): void {
     const ACTIVE_STATUSES = ['INITIE', 'EN_ATTENTE_QUALITE'];
     const HISTORY_STATUSES = ['APPROUVE', 'REJETE', 'TRAITE'];
+    const productById = new Map<number, ProductDTO>();
+    const productByCode = new Map<string, ProductDTO>();
+    for (const product of this.productCatalog || []) {
+      if (product.id != null) productById.set(product.id, product);
+      if (product.code) productByCode.set(product.code, product);
+    }
 
     // ── Returns list page ──────────────────────────────────────────────
     const q = this.searchTerm.trim().toLowerCase();
@@ -1444,6 +1685,58 @@ export class ReturnsListComponent implements OnInit {
     ).length;
     this.approvedCount = this.returns.filter(r => r.etatTraitement === 'APPROUVE').length;
     this.rejectedCount = this.returns.filter(r => r.etatTraitement === 'REJETE').length;
+
+    // Top returned products
+    const rmap = new Map<number, any>();
+    for (const r of this.returns || []) {
+      const id = r.productId || 0;
+      const name = r.productNom || 'Produit inconnu';
+      const code = r.productCode || '';
+      const imageUrl = productById.get(id)?.imageUrl || (code ? productByCode.get(code)?.imageUrl : undefined) || null;
+      const e = rmap.get(id) || { productId: id, productName: name, productCode: code, imageUrl, returns: 0 };
+      if (!e.imageUrl && imageUrl) e.imageUrl = imageUrl;
+      e.returns += 1;
+      rmap.set(id, e);
+    }
+    this.topReturnedProducts = Array.from(rmap.values()).sort((a, b) => b.returns - a.returns).slice(0, 3);
+
+    // Top purchased products (if purchases loaded)
+    if (this.allPurchases && this.allPurchases.length > 0) {
+      const pmap = new Map<number, any>();
+      for (const p of this.allPurchases) {
+        const id = p.productId || p.product?.id || 0;
+        const name = p.productName || p.product?.nom || p.productNom || 'Produit inconnu';
+        const code = p.productCode || p.product?.code || '';
+        const imageUrl = productById.get(id)?.imageUrl || (code ? productByCode.get(code)?.imageUrl : undefined) || null;
+        const e = pmap.get(id) || { productId: id, productName: name, productCode: code, imageUrl, count: 0 };
+        if (!e.imageUrl && imageUrl) e.imageUrl = imageUrl;
+        e.count += 1;
+        pmap.set(id, e);
+      }
+      this.topPurchasedProducts = Array.from(pmap.values()).sort((a, b) => b.count - a.count).slice(0, 3);
+    }
+  }
+
+  private loadPurchasesForAnalytics(): void {
+    this.http.get<any[]>('/api/purchases/all').subscribe({
+      next: (p) => { this.allPurchases = p || []; this.updateComputedValues(); this.cdr.markForCheck(); },
+      error: (err) => { this.allPurchases = []; console.error('Error loading purchases for analytics', err); this.cdr.markForCheck(); }
+    });
+  }
+
+  private loadProducts(): void {
+    this.productService.getAll().subscribe({
+      next: (products: ProductDTO[]) => {
+        this.productCatalog = products || [];
+        this.updateComputedValues();
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.productCatalog = [];
+        this.updateComputedValues();
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   countByStatus(status: string): number {
@@ -1457,6 +1750,11 @@ export class ReturnsListComponent implements OnInit {
   // ── Navigation ─────────────────────────────────────────────────────────────
   goToReturns(): void {
     this.view = 'returns';
+    this.cdr.markForCheck();
+  }
+
+  goToCalendar(): void {
+    this.view = 'calendar';
     this.cdr.markForCheck();
   }
 
@@ -1524,6 +1822,7 @@ export class ReturnsListComponent implements OnInit {
     this.ncMsg = '';
     this.ncDescription = '';
     this.ncGravite = '';
+    this.ncMessageClient = '';
     this.loadNonConformities(ret.id);
     this.cdr.markForCheck();
   }
@@ -1554,17 +1853,24 @@ export class ReturnsListComponent implements OnInit {
     this.cdr.markForCheck();
     this.http.put<ProductReturnDTO>(`/api/returns/${ret.id}/status?status=${status}`, {}).subscribe({
       next: (updated) => {
+        const normalizedUpdated = {
+          ...updated,
+          etatTraitement: status as ProductReturnDTO['etatTraitement']
+        };
+
         // Update in list
         const idx = this.returns.findIndex(r => r.id === ret.id);
         if (idx !== -1) {
-          this.returns[idx] = updated;
+          this.returns[idx] = normalizedUpdated;
         }
         // Update selected if open
         if (this.selectedReturn && this.selectedReturn.id === ret.id) {
-          this.selectedReturn = updated;
+          this.selectedReturn = normalizedUpdated;
         }
         // Recalculate computed values
         this.updateComputedValues();
+        // Re-sync from backend so the dashboard updates immediately without a manual refresh.
+        this.loadReturns();
         this.actionLoading = false;
         this.actionMsg = '✅ Statut mis à jour avec succès.';
         this.cdr.markForCheck();
@@ -1587,20 +1893,22 @@ export class ReturnsListComponent implements OnInit {
   }
 
   addNonConformity(): void {
-    if (!this.selectedReturn || !this.ncDescription.trim() || !this.ncGravite) return;
+    if (!this.selectedReturn || !this.ncDescription.trim() || !this.ncGravite || !this.ncMessageClient.trim()) return;
     this.ncLoading = true;
     this.ncMsg = '';
     this.cdr.markForCheck();
     const payload = {
       retourId: this.selectedReturn.id,
       description: this.ncDescription.trim(),
-      gravite: this.ncGravite
+      gravite: this.ncGravite,
+      messageClient: this.ncMessageClient.trim()
     };
     this.http.post<NonConformityDTO>('/api/nonconformities', payload).subscribe({
       next: (nc) => {
         this.nonConformities = [...this.nonConformities, nc];
         this.ncDescription = '';
         this.ncGravite = '';
+        this.ncMessageClient = '';
         this.ncLoading = false;
         this.ncMsg = '✅ Non-conformité ajoutée avec succès.';
         this.cdr.markForCheck();
@@ -1659,5 +1967,138 @@ export class ReturnsListComponent implements OnInit {
       case 'CRITIQUE': return 'gravite-critique';
       default: return 'gravite-basse';
     }
+  }
+
+  // ── Calendar ────────────────────────────────────────────────────────────────
+  calCurrentDate = new Date();
+  calSelectedDate: string | null = null;
+  calDays: any[] = [];
+  calWeekDays = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  calEvents: any[] = [];
+  calModalVisible = false;
+  calNewEvent: any = null;
+
+  get calMonthYear(): string {
+    return this.calCurrentDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  }
+
+  private toLocalDateStr(year: number, month: number, day: number): string {
+    const d = new Date(year, month, day);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  generateCalendar(): void {
+    const year = this.calCurrentDate.getFullYear();
+    const month = this.calCurrentDate.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const prevLastDay = new Date(year, month, 0);
+    const firstDayOfWeek = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = lastDay.getDate();
+    const daysInPrevMonth = prevLastDay.getDate();
+    const today = this.toLocalDateStr(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+
+    this.calDays = [];
+    for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+      const day = daysInPrevMonth - i;
+      const date = this.toLocalDateStr(year, month - 1, day);
+      this.calDays.push({ day, date, currentMonth: false, isToday: false, events: this.getCalEvents(date) });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = this.toLocalDateStr(year, month, day);
+      this.calDays.push({ day, date, currentMonth: true, isToday: date === today, events: this.getCalEvents(date) });
+    }
+    const remaining = 42 - this.calDays.length;
+    for (let day = 1; day <= remaining; day++) {
+      const date = this.toLocalDateStr(year, month + 1, day);
+      this.calDays.push({ day, date, currentMonth: false, isToday: false, events: this.getCalEvents(date) });
+    }
+    this.cdr.markForCheck();
+  }
+
+  calPrevMonth(): void {
+    this.calCurrentDate = new Date(this.calCurrentDate.getFullYear(), this.calCurrentDate.getMonth() - 1);
+    this.generateCalendar();
+  }
+
+  calNextMonth(): void {
+    this.calCurrentDate = new Date(this.calCurrentDate.getFullYear(), this.calCurrentDate.getMonth() + 1);
+    this.generateCalendar();
+  }
+
+  calSelectDate(date: string): void {
+    this.calSelectedDate = date;
+    this.cdr.markForCheck();
+  }
+
+  getCalEvents(date: string): any[] {
+    return this.calEvents.filter(e => e.date === date);
+  }
+
+  formatCalDate(dateStr: string | null): string {
+    if (!dateStr) return '';
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    return `${day} ${months[month - 1]} ${year}`;
+  }
+
+  loadCalendarEvents(): void {
+    if (!this.currentUser) return;
+    this.calendarEventService.getUserEvents(this.currentUser.id).subscribe({
+      next: (evts) => {
+        this.calEvents = evts.map(e => ({ id: e.id, date: e.date, time: e.time, title: e.title, description: e.description }));
+        this.generateCalendar();
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  openCalendarModal(): void {
+    const now = new Date();
+    const todayStr = this.toLocalDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+    this.calNewEvent = { date: this.calSelectedDate || todayStr, time: '09:00', title: '', description: '' };
+    this.calModalVisible = true;
+    this.cdr.markForCheck();
+  }
+
+  closeCalendarModal(): void {
+    this.calModalVisible = false;
+    this.calNewEvent = null;
+    this.cdr.markForCheck();
+  }
+
+  saveCalEvent(): void {
+    if (!this.calNewEvent?.title?.trim() || !this.currentUser) {
+      return;
+    }
+    this.calendarEventService.create(
+      this.currentUser.id,
+      this.calNewEvent.title.trim(),
+      this.calNewEvent.description?.trim() || '',
+      this.calNewEvent.date,
+      this.calNewEvent.time || '09:00'
+    ).subscribe({
+      next: (saved) => {
+        this.calEvents = [...this.calEvents, { id: saved.id, date: saved.date, time: saved.time, title: saved.title, description: saved.description }];
+        this.calModalVisible = false;
+        this.calNewEvent = null;
+        this.generateCalendar();
+        this.cdr.markForCheck();
+      },
+      error: () => alert('Erreur lors de la sauvegarde')
+    });
+  }
+
+  deleteCalEvent(eventId: number): void {
+    if (!confirm('Supprimer cet événement ?')) return;
+    this.calendarEventService.delete(eventId).subscribe({
+      next: () => {
+        this.calEvents = this.calEvents.filter(e => e.id !== eventId);
+        this.generateCalendar();
+        this.cdr.markForCheck();
+      },
+      error: () => alert('Erreur lors de la suppression')
+    });
   }
 }

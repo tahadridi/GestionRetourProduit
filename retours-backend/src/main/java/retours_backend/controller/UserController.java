@@ -8,6 +8,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import retours_backend.dto.UserDTO;
 import retours_backend.entity.User;
@@ -24,6 +26,17 @@ import java.util.stream.Collectors;
 public class UserController {
 
     private final UserService userService;
+
+    @Operation(summary = "Obtenir l'utilisateur connecté (depuis le token JWT)")
+    @GetMapping("/me")
+    public ResponseEntity<UserDTO> getCurrentUser() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof User)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        User user = (User) auth.getPrincipal();
+        return ResponseEntity.ok(toDTO(user));
+    }
 
     @Operation(summary = "Créer un utilisateur")
     @ApiResponses({

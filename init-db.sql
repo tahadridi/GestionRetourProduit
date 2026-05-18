@@ -1,16 +1,6 @@
 -- Create Database
 CREATE DATABASE retours_db;
 
--- Connect to the new database (in psql: \c retours_db)
--- For scripts, ensure you're running this part in retours_db
-
--- Create Enums as CHECK constraints
--- User Roles
--- Return Status
--- Severity
--- Notification Types  
--- Audit Actions
-
 -- Users Table
 CREATE TABLE users (
     id BIGSERIAL PRIMARY KEY,
@@ -73,21 +63,7 @@ CREATE TABLE return_histories (
     FOREIGN KEY (employe_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
--- Audit Logs Table
-CREATE TABLE audit_logs (
-    id BIGSERIAL PRIMARY KEY,
-    entite_type VARCHAR(100) NOT NULL,
-    entite_id BIGINT NOT NULL,
-    action VARCHAR(50) NOT NULL CHECK (action IN ('CREATE', 'UPDATE', 'DELETE', 'SIGN_IN', 'SIGN_OUT')),
-    utilisateur_id BIGINT,
-    adresse_ip VARCHAR(45),
-    user_agent VARCHAR(500),
-    anciennes_valeurs JSONB,
-    nouvelles_valeurs JSONB,
-    date_action TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    timestamp BIGINT,
-    FOREIGN KEY (utilisateur_id) REFERENCES users(id) ON DELETE SET NULL
-);
+
 
 -- Notifications Table
 CREATE TABLE notifications (

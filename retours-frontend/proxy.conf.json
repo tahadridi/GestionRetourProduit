@@ -1,6 +1,6 @@
 {
   "/api": {
-    "target": "http://localhost:8080",
+    "target": "http://34.41.28.74:8080",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"

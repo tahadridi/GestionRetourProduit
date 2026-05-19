@@ -5,6 +5,7 @@ import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-signup',
@@ -509,7 +510,7 @@ export class SignupComponent {
     this.loading = true;
     const { nom, email, role, password } = this.signupForm.value;
 
-    this.http.post<any>('http://localhost:8080/api/auth/signup', {
+    this.http.post<any>(`${environment.apiBaseUrl}/api/auth/signup`, {
       nom,
       email,
       role,

@@ -1,7 +1,7 @@
 import { Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef, NgZone, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { RouterModule, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { ProductApiService, ProductDTO } from '../../services/product-api.service';
 import { UploadService } from '../../services/upload.service';
@@ -967,7 +967,7 @@ import { User } from '../../models';
 </div>
   `,
   styles: [`
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+    
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
     :host {

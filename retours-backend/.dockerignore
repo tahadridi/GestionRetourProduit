@@ -1,0 +1,8 @@
+target
+.mvn
+.vscode
+.gitignore
+.dockerignore
+Dockerfile
+mvnw
+mvnw.cmd

@@ -89,6 +89,13 @@ import { User } from '../../models';
         <span class="sb-user-name">{{ currentUser.nom }}</span>
         <span class="sb-user-role">{{ getRoleDisplayName(currentUser.role) }}</span>
       </div>
+      <button class="sb-logout-btn" title="Déconnexion" (click)="logout()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+          <polyline points="16 17 21 12 16 7"></polyline>
+          <line x1="21" y1="12" x2="9" y2="12"></line>
+        </svg>
+      </button>
     </div>
   </aside>
 
@@ -1147,6 +1154,26 @@ import { User } from '../../models';
     .sb-user-name { font-size: 13px; font-weight: 600; color: #111827; }
     .sb-user-role { font-size: 11px; color: #6B7280; }
 
+    .sb-logout-btn {
+      margin-left: auto;
+      background: #FEE2E2;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #EF4444;
+      transition: all 0.2s;
+    }
+    .sb-logout-btn:hover {
+      background: #EF4444;
+      color: white;
+      transform: scale(1.05);
+    }
+
     /* Main wrap */
     .main-wrap { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #F9FAFB; }
     .main-wrap { background: transparent; }
@@ -2008,8 +2035,16 @@ export class AdminPanelComponent implements OnInit {
     private calendarEventService: CalendarEventService,
     private returnsService: ReturnsService,
     private http: HttpClient,
-    private reviewService: ReviewService
+    private reviewService: ReviewService,
+    private router: Router
   ) {}
+
+  logout(): void {
+    if (confirm('Voulez-vous vraiment vous déconnecter ?')) {
+      this.authService.logout();
+      this.router.navigate(['/login']);
+    }
+  }
 
   ngOnInit(): void {
     this.currentUser = this.authService.getCurrentUser();

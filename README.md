@@ -4,62 +4,73 @@
 Ce projet est une application web professionnelle de gestion des retours produits et des réclamations clients. Elle permet aux clients d'acheter des produits, de déclarer des retours pour des produits défectueux et de soumettre des réclamations au service qualité. Les employés de la qualité peuvent ensuite traiter ces demandes via un tableau de bord dédié.
 
 ### Fonctionnalités clés :
-- **Dashboard Client** : Suivi des produits, historique des retours et gestion des réclamations .
+- **Dashboard Client** : Suivi des produits, historique des retours et gestion des réclamations.
 - **Dashboard Qualité** : Gestion centralisée des demandes, réponses aux clients et suivi des indicateurs clés.
+- **Dashboard Admin** : Gestion des utilisateurs, du catalogue et des statistiques globales.
 - **Catalogue de produits** : Navigation, achat et système d'avis clients.
-- **Notifications** : Système d'alerte en temps réel pour le suivi des retours et reclamations.
+- **Notifications** : Système d'alerte en temps réel pour le suivi des retours et réclamations.
 
 ## 🚀 Technologies utilisées
 
 ### Backend
 - **Java 21** & **Spring Boot 3.4.3**
-- **Spring Security** (Authentication & Autorisation)
-- **Spring Data JPA** (Persistance des données)
-- **PostgreSQL** (Base de données relationnelle)
+- **Spring Security** (Authentication JWT & CORS optimisé pour Cloud)
+- **Spring Data JPA** / **PostgreSQL** (Cloud SQL)
 - **Maven** (Gestionnaire de dépendances)
 
 ### Frontend
-- **Angular 19**
-- **TypeScript**
-- **Vanilla CSS** (Design moderne et responsive)
-- **Lucide Icons** / SVGs personnalisés
+- **Angular 19** / **TypeScript**
+- **Vanilla CSS** / **Lucide Icons**
+- **Nginx** (Serveur de production et Proxy API)
 
-## 🛠️ Instructions d'installation et d'exécution
+## 🛠️ Architecture de Déploiement (Cloud GKE)
+
+Le projet est conçu pour être déployé sur **Google Kubernetes Engine (GKE)** avec une base de données **Google Cloud SQL**.
+
+### Structure Kubernetes (`/k8s`)
+- `backend-deployment.yaml` : Deployment et Service ClusterIP pour le backend Spring Boot (avec sondes de santé).
+- `frontend-deployment.yaml` : Deployment et Service LoadBalancer pour le frontend Angular.
+- `secrets.yaml` : Gestion sécurisée des identifiants DB et de la clé JWT.
+
+### Instructions de déploiement Cloud
+
+#### 1. Préparer les images Docker
+```bash
+# Frontend
+cd retours-frontend
+docker build -t gcr.io/[PROJECT_ID]/j2e-frontend:latest .
+docker push gcr.io/[PROJECT_ID]/j2e-frontend:latest
+
+# Backend
+cd retours-backend
+docker build -t gcr.io/[PROJECT_ID]/backend:latest .
+docker push gcr.io/[PROJECT_ID]/backend:latest
+```
+
+#### 2. Déployer sur GKE
+```bash
+
+# Déployer les services
+kubectl apply -f k8s/backend-deployment.yaml
+kubectl apply -f k8s/frontend-deployment.yaml
+```
+
+## 💻 Exécution locale (Développement)
 
 ### Prérequis
-- Java 21+
-- Node.js 22+
-- PostgreSQL installé ou Docker
+- Java 21+ / Node.js 22+
+- Docker & Docker Compose
 
-### Exécution locale (Sans Docker)
-
-#### 1. Backend
+### Avec Docker Compose
 ```bash
-cd retours-backend
-./mvnw clean spring-boot:run
-```
-Le backend sera disponible sur : `http://localhost:8080`
-
-#### 2. Frontend
-```bash
-cd retours-frontend
-npm install
-npm start
-```
-L'application sera disponible sur : `http://localhost:4200`
-
-### Exécution avec Docker (Recommandé)
-
-Le projet inclut une configuration **Docker Compose** pour déployer l'ensemble de la stack (Base de données, Backend, Frontend) en une seule commande.
-
-```bash
-# À la racine du projet
 docker-compose up --build
 ```
-
 - **Frontend** : `http://localhost`
 - **Backend API** : `http://localhost:8080`
-- **Base de données** : Port `5432`
+
+### Sans Docker
+- **Backend** : `cd retours-backend && ./mvnw spring-boot:run`
+- **Frontend** : `cd retours-frontend && npm install && npm start`
 
 ---
-*Note: Assurez-vous que le port 80, 8080 et 5432 sont libres avant de lancer Docker Compose.*
+*Note: Pour le déploiement Cloud, assurez-vous que `server.forward-headers-strategy: native` est activé dans le backend pour gérer correctement les proxys GKE.*
